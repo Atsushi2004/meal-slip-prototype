@@ -246,7 +246,7 @@
   <div class="bar">
     <h1>食事箋の入力 <span class="ver">第2版</span></h1>
     <div class="tabs" id="tabs">
-      <button data-p="care" class="on">介護職員</button>
+      <button data-p="care" class="on">食事変更依頼</button>
       <button data-p="kitchen">厨房</button>
       <button data-p="glossary">用語集</button>
       <button data-p="admin" hidden>管理</button>
@@ -1505,6 +1505,7 @@ function renderKitchen() {
       btn.disabled = true;
       api('confirmRequest', { requestId: r['依頼番号'] }).then(function (d) {
         S.lastChanged = d.changes.map(function (c) { return c.date + '#' + c.meal; }); S.lastChangedUser = r['利用者ID'];
+        S.schedPick = r['利用者ID'];   // 確定したら、「利用者ごとの予定表」を確定した依頼の方の予定にする
         Object.keys(S.details).forEach(function (k) { S.details[k].preview = null; });   // 予定が変わったので、詳細の見込みは取り直す
         applyState(d); toast(r['依頼番号'] + ' を反映しました');
       }).catch(function (err) { toast(err.message); btn.disabled = false; });
@@ -1549,7 +1550,8 @@ function renderCounts() {
 }
 
 function renderSchedUser() {
-  var sel = $('schedUser'); var cur = sel.value || (S.kdata.users[0] && S.kdata.users[0]['利用者ID']);
+  var sel = $('schedUser'); var cur = S.schedPick || sel.value || (S.kdata.users[0] && S.kdata.users[0]['利用者ID']);
+  S.schedPick = '';
   if (!S.kdata.users.length) { sel.innerHTML = ''; $('schedTable').innerHTML = ''; return; }
   if (!S.kdata.users.some(function (u) { return u['利用者ID'] === cur; })) cur = S.kdata.users[0]['利用者ID'];
   sel.innerHTML = '';
@@ -1572,7 +1574,7 @@ function renderGlossary() {
   var allKitchen = !scopes().care.length;   // 厨房だけの方は、受け持つ拠点すべての用語集
   $('glossaryScope').textContent = allKitchen ? '受け持つ拠点すべての分' : (scopes().care.length > 1 ? '上で選んだ拠点の分' : siteName(S.siteId) + 'の分');
   var g = (allKitchen ? S.kdata : S.data).glossary.filter(function (x) { return x['状態'] !== '取り消し'; });
-  if (!g.length) { box.appendChild(el('p', { class: 'sub', text: 'まだ言葉はありません。介護職員の画面で、AIが知らない言葉を聞き返すと、ここに候補が入ります。' })); return; }
+  if (!g.length) { box.appendChild(el('p', { class: 'sub', text: 'まだ言葉はありません。食事変更依頼の画面で、AIが知らない言葉を聞き返すと、ここに候補が入ります。' })); return; }
   g.forEach(function (t) {
     var actions = [];
     if (canSiteAdmin(t['拠点ID'])) {
