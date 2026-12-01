@@ -319,6 +319,7 @@
       <div class="row">
         <h2 style="margin:0">届いた依頼</h2>
         <select id="kSite" title="拠点で絞る"></select>
+        <select id="kCat" title="区分で絞る"></select>
         <div class="spacer"></div>
         <span class="small" id="lastCheck"></span>
         <button class="btn sec" id="refreshBtn">今すぐ確かめる</button>
@@ -328,7 +329,7 @@
       <details><summary>確認済みの依頼</summary><div id="doneList"></div></details>
     </div>
     <div class="card">
-      <h2>食数（名前のある方＋ほか <span id="otherCount"></span> 人分。上で選んだ拠点の合計）</h2>
+      <h2>食数（<span id="countScope">名前のある方＋ほか <span id="otherCount"></span> 人分。上で選んだ拠点の合計</span>）</h2>
       <p class="sub">色の付いたところは、直前に確認した依頼で変わったところです。</p>
       <div class="tbl-wrap" id="countTable"></div>
     </div>
@@ -360,19 +361,20 @@
         <span>役割</span><div class="checks" id="accRoles"></div>
         <span class="accSiteRow">拠点</span><div class="accSiteRow" id="accSites"></div>
         <span class="accKitchenRow">厨房</span><div class="accKitchenRow" id="accKitchens"></div>
+        <label class="accSiteRow" for="accCat">担当の区分</label><div class="accSiteRow row"><select id="accCat"></select><span class="small">任意。付けると、開いたときにこの区分で絞ります（ほかの区分も見られます）</span></div>
         <span>見える範囲</span><div class="small" id="accDerived"></div>
       </div>
       <div class="row"><button class="btn" id="accSave">足す</button><button class="btn sec" id="accClear">新しく足す形に戻す</button></div>
       <div id="accResult"></div>
       <details style="margin-top:14px"><summary>アカウントをまとめて足す（表から貼り付け）</summary>
-        <p class="sub">1行に1人。「ID,名前,役割,拠点か厨房」の順にカンマで区切ります。4つ目は、介護職員・拠点の管理者のある方は拠点（厨房は拠点から決まります）、厨房だけの方は厨房、全体の管理者だけの方は空にします。2つ以上なら「・」でつなぎます。<br>例：<code>a-kaigo3,拠点Aの介護職員3,介護職員,A</code>／<code>k1-chubo2,第1厨房の職員2,厨房,K1</code></p>
+        <p class="sub">1行に1人。「ID,名前,役割,拠点か厨房」の順にカンマで区切ります。4つ目は、介護職員・拠点の管理者・栄養士のある方は拠点（厨房は拠点から決まります）、厨房だけの方は厨房、全体の管理者だけの方は空にします。2つ以上なら「・」でつなぎます。<br>例：<code>a-kaigo3,拠点Aの介護職員3,介護職員,A</code>／<code>k1-chubo2,第1厨房の職員2,厨房,K1</code></p>
         <textarea id="bulkAcc" rows="5" placeholder="a-kaigo3,拠点Aの介護職員3,介護職員,A"></textarea>
         <div class="row" style="margin-top:6px"><button class="btn sec" id="bulkAccRun">まとめて足す</button></div>
         <div id="bulkAccResult"></div>
       </details>
     </div>
     <div class="card">
-      <div class="row"><h2 style="margin:0">利用者の名簿</h2><select id="admSite"></select><input type="text" id="userFilter" placeholder="名前・読みで絞り込む" style="max-width:220px;min-height:40px"></div>
+      <div class="row"><h2 style="margin:0">利用者の名簿</h2><select id="admSite"></select><select id="userCat" title="区分で絞る"></select><input type="text" id="userFilter" placeholder="名前・読みで絞り込む" style="max-width:220px;min-height:40px"></div>
       <p class="sub">ここから下（利用者・職員・締め切り・拠点の設定）は、ここで選んだ拠点の分です。</p>
       <div class="tbl-wrap" id="admUsers" style="margin-top:8px"></div>
       <h3 id="userFormTitle">利用者を足す</h3>
@@ -380,7 +382,7 @@
       <div class="row"><button class="btn" id="userSave">保存する</button><button class="btn sec" id="userRetire" hidden>今日で退所にする</button><button class="btn sec" id="userClear">新しく足す形に戻す</button></div>
       <div id="userResult"></div>
       <details style="margin-top:14px"><summary>利用者をまとめて足す（表から貼り付け）</summary>
-        <p class="sub">1行に1人。「氏名,読み,フロア,利用区分,主食,主食の量,副食,とろみ,おやつ,いつも食べる食事」の順にカンマで区切ります。いつも食べる食事は「・」でつなぎます。<br>例：<code>山田 太郎,やまだ たろう,2階,入所,ご飯,普通,常食,なし,ふつう,朝・昼・おやつ・夕</code></p>
+        <p class="sub">1行に1人。「氏名,読み,フロア,区分,主食,主食の量,副食,とろみ,おやつ,いつも食べる食事」の順にカンマで区切ります。区分は、この拠点の区分の名前です。いつも食べる食事は「・」でつなぎます。<br>例：<code>山田 太郎,やまだ たろう,2階,入居,ご飯,普通,常食,なし,ふつう,朝・昼・おやつ・夕</code></p>
         <textarea id="bulkUser" rows="5"></textarea>
         <div class="row" style="margin-top:6px"><button class="btn sec" id="bulkUserRun">まとめて足す</button></div>
         <div id="bulkUserResult"></div>
@@ -405,6 +407,10 @@
         <label for="siteKitchen">受け持つ厨房</label><select id="siteKitchen"></select>
       </div>
       <div class="row"><button class="btn" id="siteInfoSave">拠点の設定を保存する</button></div>
+      <h3>施設の中の区分（入居・デイサービスなど）</h3>
+      <p class="sub">利用者は、どれか1つの区分に入ります。「平日だけ」にした区分の方は、土日の食事がありません。利用者のいる区分は消せません。名前を変えると、利用者と、アカウントの担当の区分も同じ名前に変わります。デイサービスから入居に移った方は、利用者の区分を変えるだけで、同じ利用者のまま続けられます。</p>
+      <div class="tbl-wrap" id="catEditor"></div>
+      <div class="row"><button class="btn sec" id="catAdd">区分を足す</button><button class="btn sec" id="catSave">区分を保存する</button></div>
       <div id="siteAddBox" hidden>
         <h3>拠点・厨房を足す（全体の管理者だけ）</h3>
         <div class="adm-form">
@@ -500,6 +506,7 @@
   <div id="pickerAll">
     <input type="text" id="pickerSearch" placeholder="名前・読みで絞り込む（例：さとう）" autocomplete="off">
     <div class="floors" id="pickerFloors"></div>
+    <div class="floors" id="pickerCats" title="区分で絞る"></div>
     <div class="small" id="pickerCount"></div>
     <div class="picker-list" id="pickerList"></div>
   </div>
@@ -621,8 +628,26 @@ function siteById(id) { return ((S.all && S.all.sites) || []).find(function (s) 
 function siteName(id) { var s = siteById(id); return s ? s['名前'] : id; }
 function siteDeadlines() { var s = siteById(S.siteId); return s ? s['締め切り'] : { '朝': [-1, '18:00'], '昼': [0, '10:00'], 'おやつ': [0, '12:00'], '夕': [0, '16:00'] }; }
 function scopes() { return S.all.me.scopes; }
+// 施設の中の区分（拠点ごと）
+function siteCats(siteId) { var st = siteById(siteId); return (st && st['区分']) || []; }
+function catNamesOf(siteIds) { return uniq([].concat.apply([], siteIds.map(function (id) { return siteCats(id).map(function (c) { return c.name; }); }))); }
+// 担当の区分：アカウントに付いていて、その拠点にある区分なら、開いたときの絞り込みに使う（権限ではない）
+function defaultCat(siteIds) { var c = S.all.me.category; return c && catNamesOf(siteIds).indexOf(c) >= 0 ? c : ''; }
+// 厨房の画面を見られる拠点：厨房（確定できる）と栄養士（見るだけ）
+function kitchenViewSites() { return uniq(scopes().kitchen.concat(scopes().nutrition || [])); }
+function canConfirm(siteId) { return scopes().kitchen.indexOf(siteId) >= 0; }
 function canSiteAdmin(siteId) { return scopes().siteAdmin.indexOf(siteId) >= 0; }
-function kitchenSites() { return S.kFilter ? [S.kFilter] : scopes().kitchen; }
+function kitchenSites() { return S.kFilter ? [S.kFilter] : kitchenViewSites(); }
+// 厨房の画面のデータ：拠点で絞ったうえで、区分を選んでいればその区分の方だけ（ほかの食数は区分に属さないので入れない）
+function kitchenData() {
+  var d = sliceData(kitchenSites());
+  if (!S.kCat) return d;
+  var key = function (r) { return r['拠点ID'] + '#' + r['利用者ID']; };
+  var users = d.users.filter(function (u) { return u['利用区分'] === S.kCat; });
+  var ids = users.map(key);
+  return Object.assign({}, d, { users: users, schedule: d.schedule.filter(function (r) { return ids.indexOf(key(r)) >= 0; }),
+    requests: d.requests.filter(function (r) { return ids.indexOf(key(r)) >= 0; }), otherCount: 0 });
+}
 // 指定の拠点の分だけにした data（第1版の画面のコードは S.data を1つの施設として扱うので、拠点ごとに切って渡す）
 function sliceData(ids) {
   var inIds = function (r) { return ids.indexOf(r['拠点ID']) >= 0; };
@@ -633,7 +658,7 @@ function sliceData(ids) {
     otherCount: a.sites.filter(inIds).reduce(function (n, s) { return n + (Number(s['ほかの食数']) || 0); }, 0)
   });
 }
-function setGlossary(g) { S.all.glossary = g; S.data = sliceData([S.siteId]); S.kdata = sliceData(kitchenSites()); renderGlossary(); }
+function setGlossary(g) { S.all.glossary = g; S.data = sliceData([S.siteId]); S.kdata = kitchenData(); renderGlossary(); }
 
 function applyState(data) {
   S.all = data;
@@ -641,14 +666,20 @@ function applyState(data) {
   var sc = data.me.scopes;
   var siteChoices = sc.care.length ? sc.care : sc.view;
   if (!S.siteId || siteChoices.indexOf(S.siteId) < 0) S.siteId = siteChoices[0] || '';
-  if (S.kFilter && sc.kitchen.indexOf(S.kFilter) < 0) S.kFilter = '';
+  if (S.kFilter && kitchenViewSites().indexOf(S.kFilter) < 0) S.kFilter = '';
+  if (S.kCat === undefined) S.kCat = defaultCat(kitchenViewSites());   // 初めだけ担当の区分。後は選んだまま
+  if (S.kCat && catNamesOf(kitchenSites()).indexOf(S.kCat) < 0) S.kCat = '';
   S.data = sliceData([S.siteId]);
-  S.kdata = sliceData(kitchenSites());
+  S.kdata = kitchenData();
   renderHeader();
   renderTarget(); renderRecent(); renderMasked(); renderKitchen(); renderGlossary(); updateFlow();
   $('aiInfo').textContent = '呼び出し口：' + data.provider + '／モデル：' + data.model;
-  $('otherCount').textContent = S.kdata.otherCount;
+  renderCountScope();
   if (S.page === 'admin') renderAdminStatic();
+}
+function renderCountScope() {
+  if (S.kCat) $('countScope').textContent = '区分「' + S.kCat + '」の方だけ。ほかの食数は入れていません';
+  else { $('countScope').innerHTML = ''; $('countScope').appendChild(document.createTextNode('名前のある方＋ほか ' + S.kdata.otherCount + ' 人分。上で選んだ拠点の合計')); }
 }
 
 // 上の帯：名前・拠点の選択・役割に合ったタブだけ出す
@@ -661,11 +692,14 @@ function renderHeader() {
   choices.forEach(function (id) { sel.appendChild(el('option', { value: id, text: siteName(id) })); });
   sel.value = S.siteId;
   $('siteBox').hidden = choices.length < 2;
+  var kv = kitchenViewSites();
   var ks = $('kSite'); ks.innerHTML = '';
-  if (sc.kitchen.length > 1) ks.appendChild(el('option', { value: '', text: '受け持つ拠点すべて' }));
-  sc.kitchen.forEach(function (id) { ks.appendChild(el('option', { value: id, text: siteName(id) })); });
-  ks.value = S.kFilter; ks.hidden = sc.kitchen.length < 2;
-  var show = { care: sc.care.length > 0, kitchen: sc.kitchen.length > 0, glossary: sc.view.length > 0, admin: me.admin || sc.siteAdmin.length > 0 };
+  if (kv.length > 1) ks.appendChild(el('option', { value: '', text: '受け持つ拠点すべて' }));
+  kv.forEach(function (id) { ks.appendChild(el('option', { value: id, text: siteName(id) })); });
+  ks.value = S.kFilter; ks.hidden = kv.length < 2;
+  renderKCat();
+  document.querySelector('#tabs button[data-p="kitchen"]').textContent = sc.kitchen.length ? '厨房' : '変更の一覧';
+  var show = { care: sc.care.length > 0, kitchen: kv.length > 0, glossary: sc.view.length > 0, admin: me.admin || sc.siteAdmin.length > 0 };
   document.querySelectorAll('#tabs button').forEach(function (b) { b.hidden = !show[b.dataset.p]; });
   $('resetBox').hidden = !me.admin;
   if (!show[S.page]) {
@@ -685,8 +719,23 @@ $('siteSel').addEventListener('change', function () {
 });
 $('kSite').addEventListener('change', function () {
   S.kFilter = $('kSite').value;
-  S.kdata = sliceData(kitchenSites());
-  $('otherCount').textContent = S.kdata.otherCount;
+  if (S.kCat && catNamesOf(kitchenSites()).indexOf(S.kCat) < 0) S.kCat = '';
+  renderKCat();
+  S.kdata = kitchenData();
+  renderCountScope();
+  renderKitchen();
+});
+// 厨房の画面の区分の絞り込み（選んだ拠点の区分の名前を並べる）
+function renderKCat() {
+  var names = catNamesOf(kitchenSites()), kc = $('kCat'); kc.innerHTML = '';
+  kc.appendChild(el('option', { value: '', text: 'すべての区分' }));
+  names.forEach(function (n) { kc.appendChild(el('option', { value: n, text: n })); });
+  kc.value = S.kCat || ''; kc.hidden = names.length < 2;
+}
+$('kCat').addEventListener('change', function () {
+  S.kCat = $('kCat').value;
+  S.kdata = kitchenData();
+  renderCountScope();
   renderKitchen();
 });
 
@@ -775,6 +824,7 @@ function openPicker(mode, hits) {
     if (hits === 'none') { msg.className = 'picker-msg note'; msg.textContent = '入力の中に、名簿の名前が見つかりませんでした。下の一覧から選んでください。'; }
     $('pickerAll').hidden = false; $('pickerShowAll').hidden = true;
     S.picker.floor = ''; $('pickerSearch').value = '';   // 開くたびに、すべての人・絞り込み無しから
+    S.picker.cat = defaultCat([S.siteId]);   // 区分だけは、担当の区分があればその区分から（「すべて」に戻せる）
     renderPickerList();
   }
   hitBox.hidden = mode !== 'hits';
@@ -791,10 +841,18 @@ function renderPickerList() {
   [''].concat(floors).forEach(function (f) {
     fb.appendChild(el('button', { class: S.picker.floor === f ? 'on' : '', text: f || 'すべて', onclick: function () { S.picker.floor = f; renderPickerList(); } }));
   });
+  var cats = siteCats(S.siteId).map(function (c) { return c.name; });
+  if (S.picker.cat && cats.indexOf(S.picker.cat) < 0) S.picker.cat = '';
+  var cb = $('pickerCats'); cb.innerHTML = '';
+  cb.hidden = cats.length < 2;
+  [''].concat(cats).forEach(function (c) {
+    cb.appendChild(el('button', { class: (S.picker.cat || '') === c ? 'on' : '', text: c || 'すべての区分', onclick: function () { S.picker.cat = c; renderPickerList(); } }));
+  });
   var q = $('pickerSearch').value.replace(/[\s　]+/g, '');
   var qh = toHiragana(q);
   var list = S.data.users.filter(function (u) {
     if (S.picker.floor && u['フロア'] !== S.picker.floor) return false;
+    if (S.picker.cat && u['利用区分'] !== S.picker.cat) return false;
     if (!q) return true;
     return u['氏名'].replace(/[\s　]+/g, '').indexOf(q) >= 0 || toHiragana(u['読み'].replace(/[\s　]+/g, '')).indexOf(qh) >= 0;
   }).sort(function (a, b) { return a['読み'].localeCompare(b['読み'], 'ja'); });
@@ -1511,12 +1569,12 @@ function renderKitchen() {
       }).catch(function (err) { toast(err.message); btn.disabled = false; });
     } });
     list.appendChild(el('div', { class: 'req' + (isNew ? ' new' : '') }, [
-      el('div', {}, [el('b', {}, [el('span', { class: 'site-tag', text: siteName(r['拠点ID']) }), (u ? u['氏名'] + '様' : r['利用者ID']) + '（' + (u ? u['フロア'] : '') + '）']),
+      el('div', {}, [el('b', {}, [el('span', { class: 'site-tag', text: siteName(r['拠点ID']) }), (u ? u['氏名'] + '様' : r['利用者ID']) + '（' + (u ? u['フロア'] + '・' + u['利用区分'] : '') + '）']),
         el('span', { class: 'badge wait', text: '受付' }),
         r['締め切りを過ぎているか'] === 'はい' ? el('span', { class: 'badge late', text: '締め切りを過ぎています' }) : null]),
       el('div', { class: 'pre', text: r['説明'] }),
       el('div', { class: 'meta', text: r['依頼番号'] + '／' + r['受付日時'].slice(5, 16) + '／' + r['入力の方法'] + '／入れた人：' + (r['入れた人'] || '―') }),
-      el('div', { class: 'row', style: 'margin-top:6px' }, [btn, detailButton(r, detail)]),
+      el('div', { class: 'row', style: 'margin-top:6px' }, [canConfirm(r['拠点ID']) ? btn : el('span', { class: 'small', text: '見るだけ（確定は厨房）' }), detailButton(r, detail)]),
       detail
     ]));
     drawDetail(r, detail);
@@ -1623,15 +1681,15 @@ function renderAdminStatic() {
   sel.value = S.adm.site;
   // 役割・拠点・厨房の選び方（拠点の管理者は、自分の拠点の介護職員だけ）
   var admin = S.all.me.admin;
-  checks('accRoles', admin ? ['介護職員', '厨房', '拠点の管理者', '全体の管理者'] : ['介護職員'], function (x) { return x; });
+  checks('accRoles', admin ? ['介護職員', '厨房', '拠点の管理者', '全体の管理者', '栄養士'] : ['介護職員', '栄養士'], function (x) { return x; });
   // 拠点・厨房は件数が増えるので、チェックボックスでなくプルダウン＋検索で選ぶ
   picker('accSites', ids.map(function (id) { var s = siteById(id); return { id: id, text: siteName(id), sub: id + (s ? '／' + kitchenName(s['厨房ID']) : '') }; }),
     { placeholder: '拠点の名前や ID で探す', tag: function (id) { var s = siteById(id); return siteName(id) + (s ? '（' + kitchenName(s['厨房ID']) + '）' : ''); }, onchange: accFormView });
   picker('accKitchens', admin ? S.all.kitchens.map(function (k) { return { id: k['厨房ID'], text: k['名前'], sub: k['厨房ID'] }; }) : [],
     { placeholder: '厨房の名前や ID で探す', tag: kitchenName, onchange: accFormView });
   accFormView();
-  $('accNote').textContent = admin ? 'すべてのアカウントを扱えます。' : '拠点の管理者は、自分の拠点の介護職員のアカウントだけを扱えます（厨房・管理者のアカウントは全体の管理者へ）。';
-  renderUserList(); renderUserForm(null); renderDeadlines(); renderStaff(); clearStaffForm(); renderSiteInfo();
+  $('accNote').textContent = admin ? 'すべてのアカウントを扱えます。' : '拠点の管理者は、自分の拠点の介護職員・栄養士のアカウントだけを扱えます（厨房・管理者のアカウントは全体の管理者へ）。';
+  renderUserCat(); renderUserList(); renderUserForm(null); renderDeadlines(); renderStaff(); clearStaffForm(); renderSiteInfo(); renderCats();
 }
 function checks(boxId, values, label) {
   var box = $(boxId), keep = checked(boxId); box.innerHTML = '';
@@ -1697,9 +1755,15 @@ function sitesOfKitchens(kids) { return ((S.all && S.all.sites) || []).filter(fu
 function uniq(a) { return a.filter(function (x, i) { return x && a.indexOf(x) === i; }); }
 function kitchensOfSites(sids) { return uniq(sids.map(function (id) { var s = siteById(id); return s ? s['厨房ID'] : ''; })); }
 // 付ける欄は、役割に合わせて拠点か厨房のどちらか1つ。兼務の厨房や、見える拠点は紐づき（拠点の設定）から決まるので表示だけ
+function isSiteRole(roles) { return roles.some(function (r) { return ['介護職員', '拠点の管理者', '栄養士'].indexOf(r) >= 0; }); }
 function accFormView() {
   var roles = checked('accRoles');
-  var siteRole = roles.indexOf('介護職員') >= 0 || roles.indexOf('拠点の管理者') >= 0;
+  var siteRole = isSiteRole(roles);
+  // 担当の区分（任意）：選んだ拠点の区分から
+  var ac = $('accCat'), keepCat = ac.value; ac.innerHTML = '';
+  ac.appendChild(el('option', { value: '', text: '（付けない）' }));
+  catNamesOf(picked('accSites')).forEach(function (n) { ac.appendChild(el('option', { value: n, text: n })); });
+  ac.value = catNamesOf(picked('accSites')).indexOf(keepCat) >= 0 ? keepCat : '';
   var kitchenOnly = !siteRole && roles.indexOf('厨房') >= 0;
   document.querySelectorAll('.accSiteRow').forEach(function (e) { e.style.display = siteRole ? '' : 'none'; });
   document.querySelectorAll('.accKitchenRow').forEach(function (e) { e.style.display = kitchenOnly ? '' : 'none'; });
@@ -1750,7 +1814,7 @@ function renderAccounts() {
     var stop = el('button', { class: 'btn sec', text: a['止めている'] === 'はい' ? '使えるように戻す' : '止める', onclick: function () { toggleStop(a); } });
     if (a['ログインID'] === S.all.me.id) { stop.disabled = true; stop.title = '自分の ID は止められません'; }
     tbl.appendChild(el('tr', {}, [
-      el('td', { class: 'd', text: a['ログインID'] }), el('td', { text: a['名前'] }), el('td', { text: a['役割'] }),
+      el('td', { class: 'd', text: a['ログインID'] }), el('td', { text: a['名前'] }), el('td', { text: a['役割'] + (a['担当の区分'] ? '（' + a['担当の区分'] + '）' : '') }),
       el('td', { text: splitList(a['拠点ID']).map(siteName).join('、') || '―' }), el('td', { text: accKitchenText(a) }),
       el('td', { class: 'state', text: state }), el('td', { text: (a['最後のログイン'] || '―').slice(5, 16) }),
       el('td', {}, [el('div', { class: 'row' }, [edit, reset, stop])])
@@ -1763,13 +1827,14 @@ function editAccount(a) {
   $('accFormTitle').textContent = 'アカウントを直す：' + a['ログインID'];
   $('accId').value = a['ログインID']; $('accId').disabled = true; $('accName').value = a['名前'];
   setChecks('accRoles', splitList(a['役割'])); setPicked('accSites', splitList(a['拠点ID'])); setPicked('accKitchens', splitList(a['厨房ID'])); accFormView();
+  $('accCat').value = a['担当の区分'] || '';
   $('accSave').textContent = '直す'; $('accResult').innerHTML = '';
   $('accFormTitle').scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
 function clearAccountForm() {
   S.adm.editing = ''; $('accFormTitle').textContent = 'アカウントを足す';
   $('accId').value = ''; $('accId').disabled = false; $('accName').value = '';
-  setChecks('accRoles', []); setPicked('accSites', []); setPicked('accKitchens', []); accFormView();
+  setChecks('accRoles', []); setPicked('accSites', []); setPicked('accKitchens', []); $('accCat').value = ''; accFormView();
   $('accSave').textContent = '足す';
 }
 $('accClear').addEventListener('click', function () { clearAccountForm(); $('accResult').innerHTML = ''; });
@@ -1784,9 +1849,10 @@ function showTemp(id, temp) {
 }
 $('accSave').addEventListener('click', function () {
   var roles = checked('accRoles');
-  var siteRole = roles.indexOf('介護職員') >= 0 || roles.indexOf('拠点の管理者') >= 0, kitchenOnly = !siteRole && roles.indexOf('厨房') >= 0;
+  var siteRole = isSiteRole(roles), kitchenOnly = !siteRole && roles.indexOf('厨房') >= 0;
   var acc = { 'ログインID': $('accId').value.trim(), '名前': $('accName').value.trim(), '役割': roles.join('、'),
-    '拠点ID': siteRole ? picked('accSites').join('、') : '', '厨房ID': kitchenOnly ? picked('accKitchens').join('、') : '' };
+    '拠点ID': siteRole ? picked('accSites').join('、') : '', '厨房ID': kitchenOnly ? picked('accKitchens').join('、') : '',
+    '担当の区分': siteRole ? $('accCat').value : '' };
   var cur = S.adm.accounts.find(function (a) { return a['ログインID'] === S.adm.editing; });
   if (cur) acc['止めている'] = cur['止めている'];
   $('accSave').disabled = true;
@@ -1807,21 +1873,30 @@ function resetPw(a) {
 function toggleStop(a) {
   var stop = a['止めている'] !== 'はい';
   if (stop && !confirm(a['ログインID'] + ' を止めます。止めている間は、この ID でログインできません。よろしいですか？')) return;
-  var acc = { 'ログインID': a['ログインID'], '名前': a['名前'], '役割': a['役割'], '拠点ID': a['拠点ID'], '厨房ID': a['厨房ID'], '止めている': stop ? 'はい' : 'いいえ' };
+  var acc = { 'ログインID': a['ログインID'], '名前': a['名前'], '役割': a['役割'], '拠点ID': a['拠点ID'], '厨房ID': a['厨房ID'], '担当の区分': a['担当の区分'] || '', '止めている': stop ? 'はい' : 'いいえ' };
   api('saveAccount', { mode: 'edit', account: acc }).then(function () { toast(stop ? '止めました' : '使えるように戻しました'); loadAccounts(); })
     .catch(function (err) { toast(err.message); });
 }
 
 // 利用者の名簿
-var USER_FIELDS = [['氏名', '例：山田 花子（姓と名の間に空白）'], ['読み', '例：やまだ はなこ'], ['フロア', '例：2階'], ['利用区分', '入所 か 通所'],
+var USER_FIELDS = [['氏名', '例：山田 花子（姓と名の間に空白）'], ['読み', '例：やまだ はなこ'], ['フロア', '例：2階'], ['利用区分', ''],
   ['利用開始日', 'YYYY-MM-DD（空なら今日）'], ['利用終了日', 'YYYY-MM-DD（空なら終わり無し）'], ['主食', '例：ご飯・軟飯・全粥'], ['主食の量', '例：普通・少なめ・大盛り'],
   ['副食', '例：常食・キザミ・ミキサー'], ['とろみ', 'あり か なし'], ['おやつ', '例：ふつう・ゼリー'], ['いつも食べる食事', '例：朝、昼、おやつ、夕']];
-$('admSite').addEventListener('change', function () { S.adm.site = $('admSite').value; renderUserList(); renderUserForm(null); renderDeadlines(); renderStaff(); clearStaffForm(); renderSiteInfo(); });
+$('admSite').addEventListener('change', function () { S.adm.site = $('admSite').value; renderUserCat(); renderUserList(); renderUserForm(null); renderDeadlines(); renderStaff(); clearStaffForm(); renderSiteInfo(); renderCats(); });
+function renderUserCat() {
+  var names = siteCats(S.adm.site).map(function (c) { return c.name; }), sel = $('userCat'), keep = sel.value;
+  sel.innerHTML = '';
+  sel.appendChild(el('option', { value: '', text: 'すべての区分' }));
+  names.forEach(function (n) { sel.appendChild(el('option', { value: n, text: n })); });
+  sel.value = names.indexOf(keep) >= 0 ? keep : '';
+}
+$('userCat').addEventListener('change', function () { renderUserList(); });
 $('userFilter').addEventListener('input', function () { renderUserList(); });
 function renderUserList() {
   var q = $('userFilter').value.replace(/[\s　]+/g, ''), qh = toHiragana(q);
   var users = S.all.users.filter(function (u) {
     if (u['拠点ID'] !== S.adm.site) return false;
+    if ($('userCat').value && u['利用区分'] !== $('userCat').value) return false;
     return !q || u['氏名'].replace(/[\s　]+/g, '').indexOf(q) >= 0 || toHiragana(u['読み'].replace(/[\s　]+/g, '')).indexOf(qh) >= 0;
   });
   var tbl = el('table', {});
@@ -1839,12 +1914,19 @@ function renderUserForm(u) {
   var f = $('userForm'); f.innerHTML = '';
   USER_FIELDS.forEach(function (x) {
     f.appendChild(el('label', { for: 'uf_' + x[0], text: x[0] }));
-    var inp = el('input', { type: 'text', id: 'uf_' + x[0], placeholder: x[1], autocomplete: 'off' });
-    inp.value = u ? (u[x[0]] || '') : (x[0] === 'いつも食べる食事' ? '朝、昼、おやつ、夕' : '');
+    var inp;
+    if (x[0] === '利用区分') {
+      // 区分は、この拠点の区分から選ぶ（区分を変えても同じ利用者のまま。依頼で変えていない予定は新しい区分に合わせ直す）
+      inp = el('select', { id: 'uf_利用区分' }, siteCats(S.adm.site).map(function (c) { return el('option', { value: c.name, text: c.name + (c.weekdaysOnly ? '（平日だけ）' : '') }); }));
+      inp.value = u ? u['利用区分'] : ($('userCat').value || (siteCats(S.adm.site)[0] || {}).name || '');
+    } else {
+      inp = el('input', { type: 'text', id: 'uf_' + x[0], placeholder: x[1], autocomplete: 'off' });
+      inp.value = u ? (u[x[0]] || '') : (x[0] === 'いつも食べる食事' ? '朝、昼、おやつ、夕' : '');
+    }
     f.appendChild(inp);
   });
   f.appendChild(el('span', { class: 'small', text: '' }));
-  f.appendChild(el('span', { class: 'small', text: '直したときは、依頼で変えていない予定を、新しい設定（いつも食べる食事・主食など）に合わせ直します。' }));
+  f.appendChild(el('span', { class: 'small', text: '直したときは、依頼で変えていない予定を、新しい設定（区分・いつも食べる食事・主食など）に合わせ直します。' }));
   $('userRetire').hidden = !u || !!(u['利用終了日'] && u['利用終了日'] <= S.all.today);
 }
 $('userClear').addEventListener('click', function () { renderUserForm(null); $('userResult').innerHTML = ''; });
@@ -1911,7 +1993,7 @@ $('bulkAccRun').addEventListener('click', function () {
   bulkRun('bulkAcc', 'bulkAccResult', 'bulkAccRun', function (c) {
     if (c.length < 3 || c.length > 4) throw new Error('「ID,名前,役割,拠点か厨房」の形になっていません');
     var j = function (x) { return (x || '').split(/[・\/]/).map(function (y) { return y.trim(); }).filter(Boolean).join('、'); };
-    var roles = j(c[2]).split('、'), siteRole = roles.indexOf('介護職員') >= 0 || roles.indexOf('拠点の管理者') >= 0;
+    var roles = j(c[2]).split('、'), siteRole = isSiteRole(roles);
     var kitchenOnly = !siteRole && roles.indexOf('厨房') >= 0;
     // 4つ目は、厨房だけの方なら厨房、それ以外は拠点として送る（合わないものは GAS が理由を付けて断る）
     return ['saveAccount', { mode: 'new', account: { 'ログインID': c[0], '名前': c[1], '役割': j(c[2]), '拠点ID': kitchenOnly ? '' : j(c[3]), '厨房ID': kitchenOnly ? j(c[3]) : '' } }];
@@ -1974,6 +2056,33 @@ function renderSiteInfo() {
   $('siteAddBox').hidden = !S.all.me.admin;
   kitchenOptions($('newSiteKitchen'), '');
 }
+// 施設の中の区分の設定（名前・平日だけ）。名前を変えたら、GAS が利用者と担当の区分も同じ名前に変える
+function renderCats() {
+  var box = $('catEditor'); box.innerHTML = '';
+  var tbl = el('table', {});
+  tbl.appendChild(el('tr', {}, ['区分の名前', '平日だけ（土日は食事なし）', '利用者', ''].map(function (h) { return el('th', { text: h }); })));
+  siteCats(S.adm.site).forEach(function (c) { tbl.appendChild(catRow(c.name, c.weekdaysOnly, c.name)); });
+  box.appendChild(tbl);
+}
+function catRow(name, weekdaysOnly, oldName) {
+  var n = S.all.users.filter(function (u) { return u['拠点ID'] === S.adm.site && oldName && u['利用区分'] === oldName; }).length;
+  var nameIn = el('input', { type: 'text', class: 'cat-name', value: name, 'data-old': oldName || '', 'aria-label': '区分の名前', autocomplete: 'off' });
+  var wk = el('input', { type: 'checkbox', class: 'cat-wk', 'aria-label': '平日だけ' }); wk.checked = !!weekdaysOnly;
+  var tr = el('tr', {}, [el('td', {}, [nameIn]), el('td', {}, [wk]), el('td', { text: n + ' 人' }),
+    el('td', {}, [el('button', { class: 'btn sec', text: '消す', title: n ? '利用者のいる区分は消せません' : 'この区分を消す', onclick: function () { tr.remove(); } })])]);
+  if (n) tr.querySelector('button').disabled = true;
+  return tr;
+}
+$('catAdd').addEventListener('click', function () { var t = $('catEditor').querySelector('table'); if (t) { var r = catRow('', false, ''); t.appendChild(r); r.querySelector('input').focus(); } });
+$('catSave').addEventListener('click', function () {
+  var cats = Array.prototype.slice.call($('catEditor').querySelectorAll('tr')).slice(1).map(function (tr) {
+    var nameIn = tr.querySelector('.cat-name');
+    return { name: nameIn.value.trim(), oldName: nameIn.getAttribute('data-old') || '', weekdaysOnly: tr.querySelector('.cat-wk').checked };
+  });
+  $('catSave').disabled = true;
+  api('saveCategories', { siteId: S.adm.site, categories: cats }).then(function (d) { applyState(d); renderAdminStatic(); toast('区分を保存しました'); })
+    .catch(function (err) { toast(err.message); }).then(function () { $('catSave').disabled = false; });
+});
 $('siteInfoSave').addEventListener('click', function () {
   var payload = { siteId: S.adm.site, name: $('siteNameIn').value.trim(), otherCount: $('siteOther').value.trim() };
   if (S.all.me.admin) payload.kitchenId = $('siteKitchen').value;
