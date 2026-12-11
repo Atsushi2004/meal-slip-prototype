@@ -233,6 +233,31 @@
   .toast.on { display: block; }
   input[type=text], input[type=password] { border: 1.5px solid var(--line); border-radius: 10px; padding: 10px 12px; min-height: 48px; width: 100%; background: var(--bg); }
   #admin .tbl-wrap table { min-width: 720px; }
+  /* 厨房：形態ごとの内訳 */
+  .bd-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; margin-top: 8px; }
+  .bd-grid h3 { margin: 0 0 4px; font-size: 15px; }
+  .bd-grid table { width: 100%; }
+  .bd-grid td.n { text-align: center; }
+  .bd-grid td.n button { border: 0; background: transparent; color: var(--ink); font-weight: 700; min-width: 40px; min-height: 32px; border-radius: 6px; cursor: pointer; }
+  .bd-grid td.n button:hover, .bd-grid td.n button.on { background: var(--accent-soft); }
+  .bd-grid tr.sum td { border-top: 2px solid var(--line); font-weight: 700; }
+  #bdNames:empty, #unusual:empty { display: none; }
+  .week-grid { border-collapse: collapse; }
+  .week-grid th, .week-grid td { padding: 2px 8px; text-align: center; font-size: 14px; }
+  .print-only { display: none; }
+  @media print {
+    body.print-bd { background: #fff !important; color: #000 !important; }
+    body.print-bd header, body.print-bd .toast, body.print-bd .picker, body.print-bd .picker-back, body.print-bd .modal { display: none !important; }
+    body.print-bd main > section:not(#kitchen), body.print-bd #kitchen > .card:not(#bdCard) { display: none !important; }
+    body.print-bd #bdCard { border: 0 !important; background: #fff !important; box-shadow: none !important; padding: 0 !important; }
+    body.print-bd #bdCard * { color: #000 !important; background: transparent !important; }
+    body.print-bd #bdCard .no-print { display: none !important; }
+    body.print-bd .print-only { display: block; }
+    body.print-bd .bd-grid { grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    body.print-bd #bdCard table { font-size: 11px; }
+    body.print-bd #bdCard th, body.print-bd #bdCard td { border: 1px solid #999 !important; padding: 2px 4px !important; }
+    body.print-bd .bd-grid td.n button { min-height: 0; font-size: 11px; }
+  }
   .adm-form > * { min-width: 0; }
   @media (max-width: 640px) { #admin .tbl-wrap th, #admin .tbl-wrap td { white-space: nowrap; } #admin .tbl-wrap table { min-width: 0; } }
   @media (max-width: 640px) { .adm-form { grid-template-columns: 1fr; gap: 2px 0; } .adm-form > span, .adm-form > label { margin-top: 6px; font-weight: 700; } }
@@ -333,6 +358,25 @@
       <p class="sub">色の付いたところは、直前に確認した依頼で変わったところです。</p>
       <div class="tbl-wrap" id="countTable"></div>
     </div>
+    <div class="card" id="bdCard">
+      <div class="row">
+        <h2 style="margin:0">形態ごとの内訳</h2>
+        <select id="bdDate" class="no-print" title="内訳を見る日"></select>
+        <div class="spacer"></div>
+        <button class="btn sec no-print" id="bdPrint">この日の内訳を印刷する</button>
+      </div>
+      <div class="print-only" id="bdPrintHead"></div>
+      <p class="sub" id="bdNote"></p>
+      <div class="bd-grid" id="breakdown"></div>
+      <div class="note no-print" id="bdNames"></div>
+      <h3>いつもと違う方（この日）</h3>
+      <div id="unusual"></div>
+      <p class="sub no-print">形態と量の項目は、厨房支援システムの項目に合わせた仮の形です（選択肢の一覧をいただいたら合わせます）。数字を押すと、その方の名前が出ます。</p>
+    </div>
+    <div class="card">
+      <div class="row"><h2 style="margin:0">反映した変更の書き出し（仮の形）</h2><div class="spacer"></div><button class="btn sec" id="exportBtn">CSV で書き出す</button></div>
+      <p class="sub">確認して反映した変更を、厨房支援システムへ渡すことを考えた形（1つの変更を1行。利用者コード・いつの食事から・項目・前と後）で書き出します。入れ口が決まるまでの仮の形です。上で選んだ拠点の分です。</p>
+    </div>
     <div class="card">
       <div class="row"><h2 style="margin:0">利用者ごとの予定表</h2><select id="schedUser"></select></div>
       <div class="tbl-wrap" id="schedTable" style="margin-top:8px"></div>
@@ -382,7 +426,7 @@
       <div class="row"><button class="btn" id="userSave">保存する</button><button class="btn sec" id="userRetire" hidden>今日で退所にする</button><button class="btn sec" id="userClear">新しく足す形に戻す</button></div>
       <div id="userResult"></div>
       <details style="margin-top:14px"><summary>利用者をまとめて足す（表から貼り付け）</summary>
-        <p class="sub">1行に1人。「氏名,読み,フロア,区分,主食,主食の量,副食,とろみ,おやつ,いつも食べる食事」の順にカンマで区切ります。区分は、この拠点の区分の名前です。いつも食べる食事は「・」でつなぎます。<br>例：<code>山田 太郎,やまだ たろう,2階,入居,ご飯,普通,常食,なし,ふつう,朝・昼・おやつ・夕</code></p>
+        <p class="sub">1行に1人。「氏名,読み,フロア,区分,主食,主食の量,主菜,副菜,とろみ,おやつ,いつも食べる食事」の順にカンマで区切ります。区分は、この拠点の区分の名前です。いつも食べる食事は「・」でつなぎます（入所の区分は毎日、通所の区分は月〜金になります。曜日ごとに変えるときは、足した後に「直す」で変えます）。ここに無い項目は、量は「普通」、汁とフルーツは「そのまま」、飲料は「お茶」で入ります。<br>例：<code>山田 太郎,やまだ たろう,2階,入居,ご飯,普通,常食,常食,なし,ふつう,朝・昼・おやつ・夕</code></p>
         <textarea id="bulkUser" rows="5"></textarea>
         <div class="row" style="margin-top:6px"><button class="btn sec" id="bulkUserRun">まとめて足す</button></div>
         <div id="bulkUserResult"></div>
@@ -408,7 +452,7 @@
       </div>
       <div class="row"><button class="btn" id="siteInfoSave">拠点の設定を保存する</button></div>
       <h3>施設の中の区分（入居・デイサービスなど）</h3>
-      <p class="sub">利用者は、どれか1つの区分に入ります。「平日だけ」にした区分の方は、土日の食事がありません。利用者のいる区分は消せません。名前を変えると、利用者と、アカウントの担当の区分も同じ名前に変わります。デイサービスから入居に移った方は、利用者の区分を変えるだけで、同じ利用者のまま続けられます。</p>
+      <p class="sub">利用者は、どれか1つの区分に入ります。区分の名前は自由ですが、種類は「入所」か「通所」のどちらかです（厨房支援システムの利用区分に当たります。通所の方には、朝・夕を付けられません）。利用者のいる区分は、消すことも、種類を変えることもできません。名前を変えると、利用者と、アカウントの担当の区分も同じ名前に変わります。デイサービスから入居に移った方は、利用者の区分を変えるだけで、同じ利用者のまま続けられます。</p>
       <div class="tbl-wrap" id="catEditor"></div>
       <div class="row"><button class="btn sec" id="catAdd">区分を足す</button><button class="btn sec" id="catSave">区分を保存する</button></div>
       <div id="siteAddBox" hidden>
@@ -628,6 +672,28 @@ function siteById(id) { return ((S.all && S.all.sites) || []).find(function (s) 
 function siteName(id) { var s = siteById(id); return s ? s['名前'] : id; }
 function siteDeadlines() { var s = siteById(S.siteId); return s ? s['締め切り'] : { '朝': [-1, '18:00'], '昼': [0, '10:00'], 'おやつ': [0, '12:00'], '夕': [0, '16:00'] }; }
 function scopes() { return S.all.me.scopes; }
+// 形態と量の項目（GAS から届く。厨房支援システムの項目に合わせた仮の12項目）
+function ITEMS() { return S.all.items; }
+function itemsText(r) { return ITEMS().map(function (k) { return k + '：' + r[k]; }).join('／'); }
+// 曜日ごとの食事（利用者ごと。{月:[朝,昼,…],…}）
+function weeklyOf(u) { return JSON.parse(u['曜日ごとの食事']); }
+function weeklyText(w) {
+  var groups = [];
+  S.all.weekDays.forEach(function (d) {
+    var k = (w[d] || []).join('・'); if (!k) return;
+    var g = groups.find(function (x) { return x.k === k; });
+    if (g) g.days.push(d); else groups.push({ k: k, days: [d] });
+  });
+  return groups.map(function (g) { return (g.days.length === 7 ? '毎日' : g.days.join('')) + '：' + g.k; }).join('／');
+}
+function dayName(dateStr) { return S.all.weekDays[(new Date(dateStr + 'T00:00:00+09:00').getDay() + 6) % 7]; }
+// いつもなら食べるか（利用の期間と、曜日ごとの食事から）
+function usuallyEats(u, d, m) {
+  if (u['利用開始日'] && d < u['利用開始日']) return false;
+  if (u['利用終了日'] && d > u['利用終了日']) return false;
+  return (weeklyOf(u)[dayName(d)] || []).indexOf(m) >= 0;
+}
+function catKind(siteId, name) { var c = siteCats(siteId).find(function (x) { return x.name === name; }); return c ? c.kind : ''; }
 // 施設の中の区分（拠点ごと）
 function siteCats(siteId) { var st = siteById(siteId); return (st && st['区分']) || []; }
 function catNamesOf(siteIds) { return uniq([].concat.apply([], siteIds.map(function (id) { return siteCats(id).map(function (c) { return c.name; }); }))); }
@@ -979,7 +1045,7 @@ S.edits = {};           // 手で直したマス：'日付#食事' → 'はい'�
 S.said = [];            // AIに伝えた文：{ kind: '最初'|'直し'|'答え', text }
 S.aiMemoCount = 0;      // 変更時メモにAIの説明を足した回数
 // 締め切りは拠点ごと（今の拠点の設定。siteDeadlines）
-var CHANGE_KEYS = ['食べる', '主食', '主食の量', '副食', 'おやつ'];
+function CHANGE_KEYS_NOW() { return ['食べる'].concat(ITEMS()); }
 
 function hasPlan() { return !!(S.result && S.result.plan.userId === S.userId); }
 function isPending() {
@@ -1013,7 +1079,7 @@ function finalRow(d, m) {
 }
 function isChanged(d, m) {
   var a = finalRow(d, m), b = findRow(beforeRows(), d, m);
-  return !!(a && b && CHANGE_KEYS.some(function (c) { return a[c] !== b[c]; }));
+  return !!(a && b && CHANGE_KEYS_NOW().some(function (c) { return a[c] !== b[c]; }));
 }
 function editKeys() {
   return Object.keys(S.edits).sort(function (a, b) {
@@ -1057,7 +1123,7 @@ function renderRecent() {
     el('span', { text: u['氏名'] + '様の予定' }), el('span', { class: 'spacer' }),
     prev, el('span', { class: 'range', text: md(shown[0]) + '〜' + md(shown[shown.length - 1]) }), next
   ]));
-  box.appendChild(el('div', { class: 'small', text: '主食：' + u['主食'] + '（' + u['主食の量'] + '）／副食：' + u['副食'] + '／とろみ：' + u['とろみ'] + '／おやつ：' + u['おやつ'] + '／' + u['利用区分'] + (isEnded(u) ? '（' + u['利用終了日'] + ' で利用終了）' : '') }));
+  box.appendChild(el('div', { class: 'small', text: itemsText(u) + '／とろみ：' + u['とろみ'] + '／' + u['利用区分'] + '／' + weeklyText(weeklyOf(u)) + (isEnded(u) ? '（' + u['利用終了日'] + ' で利用終了）' : '') }));
   var before = beforeRows();
   var tbl = el('table', {});
   tbl.appendChild(el('tr', {}, [el('th', { text: '日付' })].concat(S.data.meals.map(function (m) { return el('th', { text: m }); }))));
@@ -1431,7 +1497,7 @@ function cellText(row, before) {
   var mark = row['食べる'] === 'はい' ? '○' : '×';
   var t = mark;
   if (before && before['食べる'] !== row['食べる']) t = (before['食べる'] === 'はい' ? '○' : '×') + '→' + mark;
-  ['主食', '主食の量', '副食', 'おやつ'].forEach(function (k) {
+  ITEMS().forEach(function (k) {
     if (before && before[k] !== row[k]) t += ' ' + k + '：' + before[k] + '→' + row[k];
   });
   return t;
@@ -1589,8 +1655,109 @@ function renderKitchen() {
       el('div', { class: 'meta', text: r['依頼番号'] + '／確認 ' + (r['厨房が確認した日時'] || '').slice(5, 16) })
     ]));
   });
-  renderCounts(); renderSchedUser();
+  renderCounts(); renderBreakdown(); renderSchedUser();
 }
+
+// ---------- 厨房：形態ごとの内訳（1日分）と、いつもと違う方 ----------
+// 表ごとに、数える項目と、数える食事を決める（おやつの食事に出るのは、おやつと飲料だけ）
+function bdSpecs() {
+  var main = ['朝', '昼', '夕'];
+  var pair = function (a, b) { return function (r) { return r[a] + '・' + r[b]; }; };
+  return [
+    { title: '主食（形態・量）', key: pair('主食', '主食の量'), meals: main },
+    { title: '主菜（形態・量）', key: pair('主菜', '主菜の量'), meals: main },
+    { title: '副菜（形態・量）', key: pair('副菜', '副菜の量'), meals: main },
+    { title: '汁（形態・量）', key: pair('汁', '汁の量'), meals: main },
+    { title: 'フルーツ（形態・量）', key: pair('フルーツ', 'フルーツの量'), meals: main },
+    { title: 'おやつ', key: function (r) { return r['おやつ']; }, meals: ['おやつ'] },
+    { title: '飲料', key: function (r) { return r['飲料']; }, meals: S.all.meals },
+    { title: 'とろみ（利用者の設定）', key: function (r, u) { return u ? u['とろみ'] : '（不明）'; }, meals: S.all.meals }
+  ];
+}
+function kUser(r) { return S.kdata.users.find(function (u) { return u['拠点ID'] === r['拠点ID'] && u['利用者ID'] === r['利用者ID']; }); }
+function renderBreakdown() {
+  var sel = $('bdDate'), days = S.kdata.days;
+  if (!S.bdDate || days.indexOf(S.bdDate) < 0) S.bdDate = days[0];
+  sel.innerHTML = '';
+  days.forEach(function (d, i) { sel.appendChild(el('option', { value: d, text: md(d) + '（' + wd(d) + '）' + (i === 0 ? ' 今日' : (i === 1 ? ' 明日' : '')) })); });
+  sel.value = S.bdDate;
+  var d = S.bdDate, meals = S.all.meals;
+  var rows = S.kdata.schedule.filter(function (x) { return x['日付'] === d && x['食べる'] === 'はい'; });
+  var scope = (S.kFilter ? siteName(S.kFilter) : '受け持つ拠点すべて') + (S.kCat ? '／区分「' + S.kCat + '」' : '');
+  $('bdPrintHead').textContent = '形態ごとの内訳　' + d + '（' + wd(d) + '）　' + scope + '　印刷：' + S.all.now.slice(0, 16);
+  $('bdNote').textContent = '名前のある方の、食べる食事の数です（' + scope + '）。' + (S.kCat ? '' : 'このほかに、名前の無い方が ' + S.kdata.otherCount + ' 人分あります（形態は分かりません）。');
+  var box = $('breakdown'); box.innerHTML = ''; $('bdNames').innerHTML = '';
+  // 直前に確定した依頼で変わった食事（その方の入っているマスに色を付ける）
+  var chg = function (r) { return r['利用者ID'] === S.lastChangedUser && S.lastChanged.indexOf(r['日付'] + '#' + r['食事']) >= 0; };
+  bdSpecs().forEach(function (sp) {
+    var keys = [];
+    rows.forEach(function (r) { if (sp.meals.indexOf(r['食事']) >= 0) { var k = sp.key(r, kUser(r)); if (keys.indexOf(k) < 0) keys.push(k); } });
+    keys.sort(function (a, b) { return a.localeCompare(b, 'ja'); });
+    var tbl = el('table', {});
+    tbl.appendChild(el('tr', {}, [el('th', { text: '' })].concat(meals.map(function (m) { return el('th', { text: m }); }))));
+    var sums = meals.map(function () { return 0; });
+    keys.forEach(function (k) {
+      var tr = el('tr', {}, [el('td', { class: 'd', text: k })]);
+      meals.forEach(function (m, i) {
+        if (sp.meals.indexOf(m) < 0) { tr.appendChild(el('td', { class: 'n', text: '―' })); return; }
+        var hit = rows.filter(function (r) { return r['食事'] === m && sp.key(r, kUser(r)) === k; });
+        sums[i] += hit.length;
+        var td = el('td', { class: 'n' + (hit.some(chg) ? ' chg' : '') });
+        if (!hit.length) td.textContent = '0';
+        else td.appendChild(el('button', { type: 'button', text: String(hit.length), title: 'この方の名前を見る', onclick: function () {
+          box.querySelectorAll('button.on').forEach(function (b) { b.classList.remove('on'); }); this.classList.add('on');
+          $('bdNames').textContent = sp.title + '「' + k + '」' + m + '（' + hit.length + ' 人）：' + hit.map(function (r) { var u = kUser(r); return (u ? u['氏名'] + '様' : r['利用者ID']) + (S.kFilter ? '' : '（' + siteName(r['拠点ID']) + '）'); }).join('、');
+        } }));
+        tr.appendChild(td);
+      });
+      tbl.appendChild(tr);
+    });
+    tbl.appendChild(el('tr', { class: 'sum' }, [el('td', { class: 'd', text: '計' })].concat(meals.map(function (m, i) { return el('td', { class: 'n', text: sp.meals.indexOf(m) < 0 ? '―' : String(sums[i]) }); }))));
+    box.appendChild(el('div', {}, [el('h3', { text: sp.title }), el('div', { class: 'tbl-wrap' }, [tbl])]));
+  });
+  renderUnusual();
+}
+// いつもと違う方：その日に、いつもと食べる・食べないが違う食事や、形態や量が設定と違う食事のある方
+function renderUnusual() {
+  var d = S.bdDate, box = $('unusual'); box.innerHTML = '';
+  var list = [];
+  S.kdata.users.forEach(function (u) {
+    var notes = [];
+    S.kdata.schedule.filter(function (r) { return r['拠点ID'] === u['拠点ID'] && r['利用者ID'] === u['利用者ID'] && r['日付'] === d; }).forEach(function (r) {
+      var usual = usuallyEats(u, d, r['食事']), eats = r['食べる'] === 'はい';
+      if (usual && !eats) notes.push(r['食事'] + '：×（' + (r['理由'] || '中止') + '）');
+      else if (!usual && eats) notes.push(r['食事'] + '：○（いつもは無い食事）');
+      if (eats) { var df = ITEMS().filter(function (k) { return r[k] !== u[k]; }); if (df.length) notes.push(r['食事'] + '：' + df.map(function (k) { return k + ' ' + u[k] + '→' + r[k]; }).join('・')); }
+    });
+    if (notes.length) list.push({ u: u, notes: notes });
+  });
+  if (!list.length) { box.appendChild(el('p', { class: 'sub', text: 'この日は、いつもと違う方はいません。' })); return; }
+  var tbl = el('table', {});
+  tbl.appendChild(el('tr', {}, ['拠点', '氏名', 'フロア・区分', 'いつもと違うところ'].map(function (h) { return el('th', { text: h }); })));
+  list.forEach(function (x) {
+    tbl.appendChild(el('tr', {}, [el('td', { text: siteName(x.u['拠点ID']) }), el('td', { class: 'd', text: x.u['氏名'] + '様' }), el('td', { text: x.u['フロア'] + '・' + x.u['利用区分'] }), el('td', { text: x.notes.join('／') })]));
+  });
+  box.appendChild(el('div', { class: 'tbl-wrap' }, [tbl]));
+}
+$('bdDate').addEventListener('change', function () { S.bdDate = $('bdDate').value; renderBreakdown(); });
+$('bdPrint').addEventListener('click', function () {
+  document.body.classList.add('print-bd');
+  var done = function () { document.body.classList.remove('print-bd'); window.removeEventListener('afterprint', done); };
+  window.addEventListener('afterprint', done);
+  window.print();
+});
+// 反映した変更を、厨房支援システムへ渡すことを考えた形（仮）の CSV で書き出す
+$('exportBtn').addEventListener('click', function () {
+  $('exportBtn').disabled = true;
+  api('exportChanges', { siteId: S.kFilter || '' }).then(function (d) {
+    if (!d.changes.length) { toast('書き出す変更がまだありません（確認して反映した変更が対象です）'); return; }
+    var q = function (v) { return '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"'; };
+    var csv = [d.columns.map(q).join(',')].concat(d.changes.map(function (r) { return d.columns.map(function (c) { return q(r[c]); }).join(','); })).join('\r\n');
+    var a = el('a', { href: URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv' })), download: '食事変更_反映済み_' + S.all.today + '.csv' });
+    document.body.appendChild(a); a.click(); a.remove();
+    toast(d.changes.length + ' 件を書き出しました');
+  }).catch(function (err) { toast(err.message); }).then(function () { $('exportBtn').disabled = false; });
+});
 
 function renderCounts() {
   var tbl = el('table', {});
@@ -1618,11 +1785,11 @@ function renderSchedUser() {
   var rows = S.kdata.schedule.filter(function (x) { return x['利用者ID'] === cur; });
   var u = userById(cur);
   var box = $('schedTable'); box.innerHTML = '';
-  box.appendChild(el('p', { class: 'sub', text: '主食：' + u['主食'] + '（' + u['主食の量'] + '）／副食：' + u['副食'] + '／とろみ：' + u['とろみ'] + '／おやつ：' + u['おやつ'] + '（○＝食べる、×＝食べない。× にマウスを当てると理由）' }));
+  box.appendChild(el('p', { class: 'sub', text: itemsText(u) + '／とろみ：' + u['とろみ'] + '（○＝食べる、×＝食べない。× にマウスを当てると理由）' }));
   box.appendChild(scheduleTable(rows, null, S.lastChanged.length && cur === S.lastChangedUser ? S.lastChanged : null));
   // 形態や量が「いつも」と違う日を書き出す
-  var diffs = rows.filter(function (r) { return r['主食'] !== u['主食'] || r['主食の量'] !== u['主食の量'] || r['副食'] !== u['副食'] || r['おやつ'] !== u['おやつ']; });
-  if (diffs.length) box.appendChild(el('p', { class: 'sub', text: '形態や量が変わっている食事：' + diffs.slice(0, 8).map(function (r) { return md(r['日付']) + r['食事'] + '（' + r['主食'] + '・' + r['主食の量'] + '・' + r['副食'] + '・' + r['おやつ'] + '）'; }).join('、') + (diffs.length > 8 ? ' ほか' : '') }));
+  var diffs = rows.filter(function (r) { return ITEMS().some(function (k) { return r[k] !== u[k]; }); });
+  if (diffs.length) box.appendChild(el('p', { class: 'sub', text: '形態や量が変わっている食事：' + diffs.slice(0, 8).map(function (r) { return md(r['日付']) + r['食事'] + '（' + ITEMS().filter(function (k) { return r[k] !== u[k]; }).map(function (k) { return k + '：' + r[k]; }).join('・') + '）'; }).join('、') + (diffs.length > 8 ? ' ほか' : '') }));
 }
 $('schedUser').addEventListener('change', renderSchedUser);
 
@@ -1879,9 +2046,10 @@ function toggleStop(a) {
 }
 
 // 利用者の名簿
-var USER_FIELDS = [['氏名', '例：山田 花子（姓と名の間に空白）'], ['読み', '例：やまだ はなこ'], ['フロア', '例：2階'], ['利用区分', ''],
-  ['利用開始日', 'YYYY-MM-DD（空なら今日）'], ['利用終了日', 'YYYY-MM-DD（空なら終わり無し）'], ['主食', '例：ご飯・軟飯・全粥'], ['主食の量', '例：普通・少なめ・大盛り'],
-  ['副食', '例：常食・キザミ・ミキサー'], ['とろみ', 'あり か なし'], ['おやつ', '例：ふつう・ゼリー'], ['いつも食べる食事', '例：朝、昼、おやつ、夕']];
+// 利用者の入力の欄（形態と量の項目は GAS から届く一覧で作る）
+var USER_TEXT_FIELDS = [['氏名', '例：山田 花子（姓と名の間に空白）'], ['読み', '例：やまだ はなこ'], ['フロア', '例：2階'], ['利用開始日', 'YYYY-MM-DD（空なら今日）'], ['利用終了日', 'YYYY-MM-DD（空なら終わり無し）']];
+var USER_CODE_FIELDS = [['厨房支援の利用者コード', '任意。R か D と数字5桁（例：R00012）'], ['栄養管理の利用者コード', '任意。数字9桁まで']];
+var ITEM_HINTS = { '主食': '例：ご飯・軟飯・全粥', '主菜': '例：常食・キザミ・ミキサー', '副菜': '例：常食・キザミ・ミキサー', '汁': '例：そのまま・具キザミ・とろみ付き', 'フルーツ': '例：そのまま・キザミ・ミキサー', 'おやつ': '例：ふつう・ゼリー', '飲料': '例：お茶・とろみ茶' };
 $('admSite').addEventListener('change', function () { S.adm.site = $('admSite').value; renderUserCat(); renderUserList(); renderUserForm(null); renderDeadlines(); renderStaff(); clearStaffForm(); renderSiteInfo(); renderCats(); });
 function renderUserCat() {
   var names = siteCats(S.adm.site).map(function (c) { return c.name; }), sel = $('userCat'), keep = sel.value;
@@ -1900,9 +2068,9 @@ function renderUserList() {
     return !q || u['氏名'].replace(/[\s　]+/g, '').indexOf(q) >= 0 || toHiragana(u['読み'].replace(/[\s　]+/g, '')).indexOf(qh) >= 0;
   });
   var tbl = el('table', {});
-  tbl.appendChild(el('tr', {}, ['ID', '氏名', 'フロア', '区分', '主食', '副食', 'いつも食べる食事', '利用終了日', ''].map(function (h) { return el('th', { text: h }); })));
+  tbl.appendChild(el('tr', {}, ['ID', '氏名', 'フロア', '区分', '主食', '主菜・副菜', '食べる日と食事', '厨房支援のコード', '利用終了日', ''].map(function (h) { return el('th', { text: h }); })));
   users.forEach(function (u) {
-    tbl.appendChild(el('tr', {}, [u['利用者ID'], u['氏名'], u['フロア'], u['利用区分'], u['主食'] + '（' + u['主食の量'] + '）', u['副食'], u['いつも食べる食事'], u['利用終了日'] || '―']
+    tbl.appendChild(el('tr', {}, [u['利用者ID'], u['氏名'], u['フロア'], u['利用区分'] + '（' + catKind(u['拠点ID'], u['利用区分']) + '）', u['主食'] + '（' + u['主食の量'] + '）', u['主菜'] + '・' + u['副菜'], weeklyText(weeklyOf(u)), u['厨房支援の利用者コード'] || '―', u['利用終了日'] || '―']
       .map(function (t, i) { return el('td', { class: i < 2 ? 'd' : '', text: t }); })
       .concat([el('td', {}, [el('button', { class: 'btn sec', text: '直す', onclick: function () { renderUserForm(u); $('userFormTitle').scrollIntoView({ behavior: 'smooth', block: 'center' }); } })])])));
   });
@@ -1912,21 +2080,47 @@ function renderUserForm(u) {
   S.adm.userEditing = u ? u['利用者ID'] : '';
   $('userFormTitle').textContent = u ? '利用者を直す：' + u['利用者ID'] + '（' + siteName(S.adm.site) + '）' : '利用者を足す（' + siteName(S.adm.site) + '）';
   var f = $('userForm'); f.innerHTML = '';
-  USER_FIELDS.forEach(function (x) {
-    f.appendChild(el('label', { for: 'uf_' + x[0], text: x[0] }));
-    var inp;
-    if (x[0] === '利用区分') {
-      // 区分は、この拠点の区分から選ぶ（区分を変えても同じ利用者のまま。依頼で変えていない予定は新しい区分に合わせ直す）
-      inp = el('select', { id: 'uf_利用区分' }, siteCats(S.adm.site).map(function (c) { return el('option', { value: c.name, text: c.name + (c.weekdaysOnly ? '（平日だけ）' : '') }); }));
-      inp.value = u ? u['利用区分'] : ($('userCat').value || (siteCats(S.adm.site)[0] || {}).name || '');
-    } else {
-      inp = el('input', { type: 'text', id: 'uf_' + x[0], placeholder: x[1], autocomplete: 'off' });
-      inp.value = u ? (u[x[0]] || '') : (x[0] === 'いつも食べる食事' ? '朝、昼、おやつ、夕' : '');
-    }
+  var text = function (key, hint, val) {
+    f.appendChild(el('label', { for: 'uf_' + key, text: key }));
+    var inp = el('input', { type: 'text', id: 'uf_' + key, placeholder: hint || '', autocomplete: 'off' }); inp.value = val;
     f.appendChild(inp);
+  };
+  USER_TEXT_FIELDS.slice(0, 3).forEach(function (x) { text(x[0], x[1], u ? (u[x[0]] || '') : ''); });
+  // 区分は、この拠点の区分から選ぶ（区分を変えても同じ利用者のまま。依頼で変えていない予定は新しい設定に合わせ直す）
+  f.appendChild(el('label', { for: 'uf_利用区分', text: '利用区分' }));
+  var catSel = el('select', { id: 'uf_利用区分' }, siteCats(S.adm.site).map(function (c) { return el('option', { value: c.name, text: c.name + '（' + c.kind + '）' }); }));
+  catSel.value = u ? u['利用区分'] : ($('userCat').value || (siteCats(S.adm.site)[0] || {}).name || '');
+  f.appendChild(catSel);
+  USER_TEXT_FIELDS.slice(3).forEach(function (x) { text(x[0], x[1], u ? (u[x[0]] || '') : ''); });
+  // 曜日ごとの食事（曜日7つ×食事4つ。数が決まっているのでチェックボックス）。通所の区分は朝・夕を選べない
+  f.appendChild(el('span', { text: '食べる日と食事' }));
+  var grid = el('table', { class: 'week-grid', id: 'uf_week' });
+  grid.appendChild(el('tr', {}, [el('th', { text: '' })].concat(S.all.weekDays.map(function (d) { return el('th', { text: d }); }))));
+  S.all.meals.forEach(function (m) {
+    grid.appendChild(el('tr', {}, [el('th', { text: m })].concat(S.all.weekDays.map(function (d) {
+      return el('td', {}, [el('input', { type: 'checkbox', 'data-day': d, 'data-meal': m, 'aria-label': d + '曜日の' + m })]);
+    }))));
   });
+  f.appendChild(el('div', { class: 'tbl-wrap' }, [grid]));
+  var setWeek = function (w) { grid.querySelectorAll('input').forEach(function (c) { c.checked = (w[c.getAttribute('data-day')] || []).indexOf(c.getAttribute('data-meal')) >= 0; }); };
+  var lockWeek = function () {
+    var day = catKind(S.adm.site, catSel.value) === '通所';
+    grid.querySelectorAll('input').forEach(function (c) { var off = day && (c.getAttribute('data-meal') === '朝' || c.getAttribute('data-meal') === '夕'); c.disabled = off; if (off) c.checked = false; });
+  };
+  // 新しく足すときの初めの形：入所は毎日の4食、通所は月〜金の昼・おやつ
+  var defaultWeek = function () {
+    var day = catKind(S.adm.site, catSel.value) === '通所', w = {};
+    S.all.weekDays.forEach(function (d, i) { w[d] = day ? (i < 5 ? ['昼', 'おやつ'] : []) : S.all.meals.slice(); });
+    return w;
+  };
+  setWeek(u ? weeklyOf(u) : defaultWeek()); lockWeek();
+  catSel.addEventListener('change', function () { if (!u) setWeek(defaultWeek()); lockWeek(); });
+  // 形態と量（厨房支援システムの項目に合わせた仮の12項目）と、とろみ
+  ITEMS().forEach(function (k) { text(k, ITEM_HINTS[k] || (k.slice(-2) === 'の量' ? '例：普通・少なめ・大盛り' : ''), u ? (u[k] || '') : (k.slice(-2) === 'の量' ? '普通' : '')); });
+  text('とろみ', 'あり か なし', u ? (u['とろみ'] || '') : 'なし');
+  USER_CODE_FIELDS.forEach(function (x) { text(x[0], x[1], u ? (u[x[0]] || '') : ''); });
   f.appendChild(el('span', { class: 'small', text: '' }));
-  f.appendChild(el('span', { class: 'small', text: '直したときは、依頼で変えていない予定を、新しい設定（区分・いつも食べる食事・主食など）に合わせ直します。' }));
+  f.appendChild(el('span', { class: 'small', text: '直したときは、依頼で変えていない予定を、新しい設定（区分・食べる日と食事・形態と量）に合わせ直します。利用者コードは、先方のシステムの利用者と対応させるためのものです（空でも使えます）。' }));
   $('userRetire').hidden = !u || !!(u['利用終了日'] && u['利用終了日'] <= S.all.today);
 }
 $('userClear').addEventListener('click', function () { renderUserForm(null); $('userResult').innerHTML = ''; });
@@ -1936,8 +2130,12 @@ function showUserResult(d) {
   (d.warnings || []).forEach(function (w) { box.appendChild(el('div', { class: 'note', text: w })); });
 }
 $('userSave').addEventListener('click', function () {
-  var user = { '利用者ID': S.adm.userEditing };
-  USER_FIELDS.forEach(function (x) { user[x[0]] = $('uf_' + x[0]).value.trim(); });
+  var user = { '利用者ID': S.adm.userEditing, '利用区分': $('uf_利用区分').value };
+  USER_TEXT_FIELDS.concat(USER_CODE_FIELDS).map(function (x) { return x[0]; }).concat(ITEMS(), ['とろみ']).forEach(function (k) { user[k] = $('uf_' + k).value.trim(); });
+  var week = {};
+  S.all.weekDays.forEach(function (d) { week[d] = []; });
+  $('uf_week').querySelectorAll('input:checked').forEach(function (c) { week[c.getAttribute('data-day')].push(c.getAttribute('data-meal')); });
+  user['曜日ごとの食事'] = week;
   $('userSave').disabled = true;
   api('saveUser', { siteId: S.adm.site, user: user }).then(function (d) {
     toast('保存しました：' + d.savedUserId); applyState(d); renderUserList(); renderUserForm(null); showUserResult(d);
@@ -2002,10 +2200,12 @@ $('bulkAccRun').addEventListener('click', function () {
 $('bulkUserRun').addEventListener('click', function () {
   var site = S.adm.site;
   bulkRun('bulkUser', 'bulkUserResult', 'bulkUserRun', function (c) {
-    if (c.length < 10) throw new Error('10個の項目（氏名〜いつも食べる食事）がそろっていません');
-    var keys = ['氏名', '読み', 'フロア', '利用区分', '主食', '主食の量', '副食', 'とろみ', 'おやつ', 'いつも食べる食事'], user = {};
+    if (c.length < 11) throw new Error('11個の項目（氏名〜いつも食べる食事）がそろっていません');
+    var keys = ['氏名', '読み', 'フロア', '利用区分', '主食', '主食の量', '主菜', '副菜', 'とろみ', 'おやつ', 'いつも食べる食事'];
+    // ここに無い項目の初めの値（説明の文に書いてあるとおり）
+    var user = { '主菜の量': '普通', '副菜の量': '普通', '汁': 'そのまま', '汁の量': '普通', 'フルーツ': 'そのまま', 'フルーツの量': '普通', '飲料': 'お茶' };
     keys.forEach(function (k, i) { user[k] = c[i]; });
-    user['いつも食べる食事'] = c[9].split(/[・\/]/).map(function (y) { return y.trim(); }).filter(Boolean).join('、');
+    user['いつも食べる食事'] = c[10].split(/[・\/]/).map(function (y) { return y.trim(); }).filter(Boolean).join('、');
     return ['saveUser', { siteId: site, user: user }];
   }, function (d) { return { text: d.savedUserId + ((d.warnings || []).length ? '（' + d.warnings.join('／') + '）' : '') }; })
     .then(function () { return api('getState').then(function (d) { applyState(d); renderUserList(); }); })
@@ -2056,28 +2256,29 @@ function renderSiteInfo() {
   $('siteAddBox').hidden = !S.all.me.admin;
   kitchenOptions($('newSiteKitchen'), '');
 }
-// 施設の中の区分の設定（名前・平日だけ）。名前を変えたら、GAS が利用者と担当の区分も同じ名前に変える
+// 施設の中の区分の設定（名前・種類）。名前を変えたら、GAS が利用者と担当の区分も同じ名前に変える
 function renderCats() {
   var box = $('catEditor'); box.innerHTML = '';
   var tbl = el('table', {});
-  tbl.appendChild(el('tr', {}, ['区分の名前', '平日だけ（土日は食事なし）', '利用者', ''].map(function (h) { return el('th', { text: h }); })));
-  siteCats(S.adm.site).forEach(function (c) { tbl.appendChild(catRow(c.name, c.weekdaysOnly, c.name)); });
+  tbl.appendChild(el('tr', {}, ['区分の名前', '種類（入所か通所）', '利用者', ''].map(function (h) { return el('th', { text: h }); })));
+  siteCats(S.adm.site).forEach(function (c) { tbl.appendChild(catRow(c.name, c.kind, c.name)); });
   box.appendChild(tbl);
 }
-function catRow(name, weekdaysOnly, oldName) {
+function catRow(name, kind, oldName) {
   var n = S.all.users.filter(function (u) { return u['拠点ID'] === S.adm.site && oldName && u['利用区分'] === oldName; }).length;
   var nameIn = el('input', { type: 'text', class: 'cat-name', value: name, 'data-old': oldName || '', 'aria-label': '区分の名前', autocomplete: 'off' });
-  var wk = el('input', { type: 'checkbox', class: 'cat-wk', 'aria-label': '平日だけ' }); wk.checked = !!weekdaysOnly;
+  var wk = el('select', { class: 'cat-kind', 'aria-label': '種類' }, S.all.kinds.map(function (k) { return el('option', { value: k, text: k }); })); wk.value = kind;
+  if (n) { wk.disabled = true; wk.title = '利用者のいる区分は、種類を変えられません'; }
   var tr = el('tr', {}, [el('td', {}, [nameIn]), el('td', {}, [wk]), el('td', { text: n + ' 人' }),
     el('td', {}, [el('button', { class: 'btn sec', text: '消す', title: n ? '利用者のいる区分は消せません' : 'この区分を消す', onclick: function () { tr.remove(); } })])]);
   if (n) tr.querySelector('button').disabled = true;
   return tr;
 }
-$('catAdd').addEventListener('click', function () { var t = $('catEditor').querySelector('table'); if (t) { var r = catRow('', false, ''); t.appendChild(r); r.querySelector('input').focus(); } });
+$('catAdd').addEventListener('click', function () { var t = $('catEditor').querySelector('table'); if (t) { var r = catRow('', '入所', ''); t.appendChild(r); r.querySelector('input').focus(); } });
 $('catSave').addEventListener('click', function () {
   var cats = Array.prototype.slice.call($('catEditor').querySelectorAll('tr')).slice(1).map(function (tr) {
     var nameIn = tr.querySelector('.cat-name');
-    return { name: nameIn.value.trim(), oldName: nameIn.getAttribute('data-old') || '', weekdaysOnly: tr.querySelector('.cat-wk').checked };
+    return { name: nameIn.value.trim(), oldName: nameIn.getAttribute('data-old') || '', kind: tr.querySelector('.cat-kind').value };
   });
   $('catSave').disabled = true;
   api('saveCategories', { siteId: S.adm.site, categories: cats }).then(function (d) { applyState(d); renderAdminStatic(); toast('区分を保存しました'); })
