@@ -378,6 +378,9 @@
   .mic:not(.rec)::before, .choices button.speak.talk::before { content: ''; display: inline-block; width: 1.75em; height: 1.12em; margin-right: .35em; vertical-align: -.2em;
     background: url(img/bird_talk.png) center / contain no-repeat; }
   #micBtn:not(.rec)::before { width: 88px; height: 56px; vertical-align: -18px; margin-right: 12px; }
+  /* 「話す」を大きく、明るい黄色で強調 */
+  #micBtn em.say { font-style: normal; font-size: 1.3em; color: #fff3c4; margin-left: .1em; text-decoration: underline wavy rgba(255,243,196,.75); text-underline-offset: 6px; text-decoration-thickness: 2px; }
+  #micBtn.quiet:not(.rec) em.say { color: var(--accent); text-decoration-color: var(--mint-line); }
   #memoMic:not(.rec)::before { margin-right: 0; width: 46px; height: 30px; vertical-align: -8px; }
   @keyframes twinkle { 0%, 100% { opacity: .35; transform: scale(.8); } 50% { opacity: 1; transform: scale(1.15); } }
   #micBtn.rec { background: linear-gradient(180deg, #e0705f, #c0392b); box-shadow: 0 4px 0 #8e2a20; }
@@ -457,7 +460,7 @@
     <div class="card">
       <h2>変更を伝える（話す・写真・文字）</h2>
       <div class="row">
-        <button class="mic" id="micBtn">話す</button>
+        <button class="mic" id="micBtn">変更点を<em class="say">話す</em></button>
         <label class="btn sec" for="camera">写真を撮る・選ぶ</label>
         <input type="file" id="camera" accept="image/*" capture="environment" hidden>
       </div>
@@ -1623,8 +1626,9 @@ function renderSaid() {
 function updateMainLabels() {
   var after = hasPlan();
   var mic = $('micBtn');
-  mic.dataset.idle = after ? '食事変更を修正する（話す）' : '話す';
-  if (!mic.classList.contains('rec')) mic.textContent = mic.dataset.idle;
+  // 名前は決まった文だけ（入力した文は入れない）なので、強調の印ごと innerHTML で入れます
+  mic.dataset.idle = after ? '食事変更を修正する（<em class="say">話す</em>）' : '変更点を<em class="say">話す</em>';
+  if (!mic.classList.contains('rec')) mic.innerHTML = mic.dataset.idle;
   var ib = $('interpretBtn');
   if (!ib.classList.contains('busy')) ib.textContent = after ? 'AIに直してもらう' : 'AIに読み取ってもらう';
   $('inputText').placeholder = after ? '直したいことを話すか書いて、「AIに直してもらう」を押してください（例：昼からではなく、夕から）'
@@ -1666,7 +1670,7 @@ function setupMic(button, target, onStart) {
       target.value = base + finalText + interim;
     };
     rec.onerror = function (ev) { toast('音声認識のエラー：' + ev.error); };
-    rec.onend = function () { activeRec = null; button.classList.remove('rec'); button.textContent = button.dataset.idle != null ? button.dataset.idle : '話す'; updateFlow(); if (target === $('inputText')) searchFromText(false); };
+    rec.onend = function () { activeRec = null; button.classList.remove('rec'); button.innerHTML = button.dataset.idle != null ? button.dataset.idle : '話す'; updateFlow(); if (target === $('inputText')) searchFromText(false); };
     rec.start(); activeRec = rec;
     button.classList.add('rec'); button.textContent = '■ 止める'; updateFlow();
     if (onStart) onStart();
