@@ -238,6 +238,23 @@
   .cp-note input { min-height: 44px; width: 100%; border: 1.5px solid var(--line); border-radius: 10px; padding: 6px 10px; background: var(--bg); }
   .cp-note input.diff { border-color: var(--accent); background: var(--accent-soft); }
   .cell-note { display: block; font-size: 12px; font-weight: 700; line-height: 1.35; white-space: normal; overflow-wrap: anywhere; }
+  /* 禁止食（版23）：重いものは赤で塗り、ふつうは赤の枠だけ */
+  .rf-box { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-top: 8px; }
+  .rf-box .lab { font-size: 13px; color: var(--muted); font-weight: 700; }
+  .rf-chips { display: inline-flex; flex-wrap: wrap; gap: 4px 6px; }
+  .rf-chip { display: inline-flex; align-items: center; gap: 2px; border: 1.5px solid var(--danger); color: var(--danger); background: var(--surface); border-radius: 999px; padding: 1px 10px; font-size: 14px; font-weight: 700; line-height: 1.6; }
+  .rf-chip.heavy { background: var(--danger); color: var(--surface); }
+  .rf-chip small { font-weight: 400; font-size: 12px; }
+  .rf-none { font-size: 13px; color: var(--muted); }
+  .rf-tbl td, .rf-tbl th { padding: 4px 6px; vertical-align: middle; }
+  .rf-tbl input, .rf-tbl select, #rfAdd input, #rfAdd select { min-height: 40px; }
+  .rf-tbl select, #rfAdd select { min-width: 7.5em; }
+  #rfAdd input { flex: 1 1 10em; width: auto; min-width: 8em; }
+  .rf-list { border: 2px solid var(--danger); border-radius: 10px; padding: 8px 12px; margin: 10px 0; }
+  .rf-list h3 { margin: 0 0 4px; font-size: 15px; color: var(--danger); }
+  .rf-list ul { margin: 0; padding-left: 1.2em; }
+  .rf-list li { margin: 3px 0; overflow-wrap: anywhere; }
+  #bdRf:empty { display: none; }
   .bd-notes { border: 2px solid var(--accent); border-radius: 10px; padding: 8px 12px; margin: 10px 0; }
   .bd-notes h3 { margin: 0 0 4px; font-size: 15px; }
   .bd-notes ul { margin: 0; padding-left: 1.2em; }
@@ -357,6 +374,7 @@
         <span id="targetName" class="none">まだ選んでいません</span>
         <span class="spacer"></span>
         <button class="btn sec" id="pickManual">人を手動で選ぶ</button>
+        <div class="rf-box" id="targetRf" style="flex-basis:100%" hidden></div>
       </div>
       <div class="row" style="margin-top:12px">
         <button class="btn go" id="interpretBtn">AIに読み取ってもらう</button>
@@ -416,6 +434,7 @@
       <div class="print-only" id="bdPrintHead"></div>
       <div class="bd-total" id="bdTotal"></div>
       <div class="bd-last note no-print" id="bdLast"></div>
+      <div id="bdRf"></div>
       <div id="bdNotes"></div>
       <div class="bd-rows" id="breakdown"></div>
       <div class="note no-print" id="bdNames"></div>
@@ -559,6 +578,20 @@
   </div>
 </div>
 
+<!-- 禁止食の登録・変更（版23） -->
+<div class="modal" id="rfModal">
+  <div class="box" style="max-width:640px">
+    <div class="row"><h2 style="margin:0" id="rfTitle">禁止食</h2><div class="spacer"></div><button class="btn sec" id="rfClose">閉じる</button></div>
+    <p class="sub">食べてはいけないもの・控えるものを、1つずつ登録します。名前は一覧から選ぶか、そのまま書いてください。厨房の画面と内訳の印刷に、目立つ色で出ます。AIには渡しません。</p>
+    <div class="tbl-wrap"><table class="rf-tbl"><thead><tr><th>名前</th><th>種類</th><th>重症度</th><th></th></tr></thead><tbody id="rfRows"></tbody></table></div>
+    <h3>新しく足す</h3>
+    <div class="row" id="rfAdd"></div>
+    <p class="small">重症度「重い」は、少しでも口にすると危ないものです。登録・変更・削除は、操作の記録に残ります。</p>
+    <div id="rfError"></div>
+    <datalist id="rfChoices"></datalist>
+  </div>
+</div>
+
 <!-- 設定 -->
 <div class="modal" id="settingsModal">
   <div class="box" style="max-width:520px">
@@ -605,6 +638,7 @@
     <button class="btn sec" id="cpClose">閉じる</button>
   </div>
   <div class="small" id="cpNote"></div>
+  <div class="rf-box" id="cpRf" hidden></div>
   <div class="cp-eat"><button type="button" class="yes" id="cpYes">○ 食べる</button><button type="button" class="no" id="cpNo">× 食べない</button></div>
   <div class="small" id="cpWhy"></div>
   <div class="cp-note"><label for="cpMemo">この食事だけの個別の指示</label>
@@ -945,7 +979,8 @@ function candButton(u, word) {
   } else nameEl.textContent = name;
   return el('button', { class: 'cand' + (u['利用者ID'] === S.userId ? ' on' : ''), onclick: function () { chooseUser(u['利用者ID']); } }, [
     nameEl,
-    el('span', { text: u['読み'] + '／' + u['フロア'] + '・' + u['利用区分'] + (isEnded(u) ? '・利用終了' : '') + (word && j < 0 ? '／「' + word + '」で一致' : '') })
+    el('span', { text: u['読み'] + '／' + u['フロア'] + '・' + u['利用区分'] + (isEnded(u) ? '・利用終了' : '') + (word && j < 0 ? '／「' + word + '」で一致' : '') }),
+    rfOf(u).length ? el('span', { class: 'rf-chips' }, rfOf(u).map(rfChip)) : null
   ]);
 }
 
@@ -1019,6 +1054,108 @@ function renderTarget() {
   var n = $('targetName');
   n.className = u ? '' : 'none';
   n.textContent = u ? u['氏名'] + '様（' + u['フロア'] + '・' + u['利用区分'] + (isEnded(u) ? '・利用終了' : '') + '）' : 'まだ選んでいません';
+  rfFill($('targetRf'), u, true);
+}
+
+// ---------- 禁止食（版23）：表示・登録・変更・削除 ----------
+// その方の禁止食。重いものを先に、同じ重さなら名前の順
+function rfOf(u) {
+  if (!u || !S.all) return [];
+  return (S.all.restrictedFoods || []).filter(function (f) { return f['拠点ID'] === u['拠点ID'] && f['利用者ID'] === u['利用者ID']; })
+    .sort(function (a, b) { return (a['重症度'] === '重い' ? 0 : 1) - (b['重症度'] === '重い' ? 0 : 1) || a['名前'].localeCompare(b['名前'], 'ja'); });
+}
+function canRestrict(siteId) { return (scopes().restrict || []).indexOf(siteId) >= 0; }
+function rfChip(f) {
+  return el('span', { class: 'rf-chip' + (f['重症度'] === '重い' ? ' heavy' : ''), title: f['種類'] + '・' + f['重症度'] }, ['⚠ ' + f['名前'], el('small', { text: '（' + f['種類'] + (f['重症度'] === '重い' ? '・重い' : '') + '）' })]);
+}
+function rfChips(u) {
+  var list = rfOf(u);
+  if (!list.length) return el('span', { class: 'rf-none', text: '登録なし' });
+  return el('span', { class: 'rf-chips' }, list.map(rfChip));
+}
+function rfLine(u) { return rfOf(u).map(function (f) { return f['名前'] + (f['重症度'] === '重い' ? '（重い）' : ''); }).join('・'); }
+// 禁止食の欄を描く。withEdit：登録・変更のボタンを出すか（権限のある方だけ）
+function rfFill(box, u, withEdit) {
+  box.innerHTML = '';
+  box.hidden = !u;
+  if (!u) return;
+  box.appendChild(el('span', { class: 'lab', text: '禁止食' }));
+  box.appendChild(rfChips(u));
+  if (withEdit && canRestrict(u['拠点ID'])) {
+    box.appendChild(el('button', { class: 'btn sec', type: 'button', text: rfOf(u).length ? '禁止食を直す' : '禁止食を登録する', onclick: function () { openRf(u['利用者ID']); } }));
+  }
+}
+S.rfUser = '';
+function openRf(userId) {
+  S.rfUser = userId;
+  showError('rfError', '');
+  renderRf();
+  $('rfModal').classList.add('on');
+}
+function rfSelect(values, cur, label) {
+  var sel = el('select', { 'aria-label': label });
+  if (!cur) sel.appendChild(el('option', { value: '', text: '（選ぶ）' }));
+  values.forEach(function (v) { sel.appendChild(el('option', { value: v, text: v })); });
+  sel.value = cur || '';
+  return sel;
+}
+function rfNameInput(cur) {
+  return el('input', { type: 'text', list: 'rfChoices', maxlength: String(S.all.rf.nameMax), value: cur || '', placeholder: '例：卵', autocomplete: 'off', 'aria-label': '禁止食の名前' });
+}
+function renderRf() {
+  var u = userById(S.rfUser);
+  if (!u) { $('rfModal').classList.remove('on'); return; }
+  $('rfTitle').textContent = '禁止食：' + u['氏名'] + '様（' + siteName(u['拠点ID']) + '・' + u['フロア'] + '）';
+  var dl = $('rfChoices'); dl.innerHTML = '';
+  S.all.rf.choices.forEach(function (c) { dl.appendChild(el('option', { value: c })); });
+  var body = $('rfRows'); body.innerHTML = '';
+  var list = rfOf(u);
+  if (!list.length) body.appendChild(el('tr', {}, [el('td', { colspan: '4', class: 'small', text: 'まだ登録はありません。' })]));
+  list.forEach(function (f) {
+    var nm = rfNameInput(f['名前']), kd = rfSelect(S.all.rf.kinds, f['種類'], '種類'), lv = rfSelect(S.all.rf.levels, f['重症度'], '重症度');
+    var save = el('button', { class: 'btn sec', type: 'button', text: '直す', onclick: function () {
+      rfCall('saveRestrictedFood', { siteId: u['拠点ID'], userId: u['利用者ID'], food: { '禁止食ID': f['禁止食ID'], '名前': nm.value, '種類': kd.value, '重症度': lv.value } }, save, '直しました');
+    } });
+    var del = el('button', { class: 'btn ng', type: 'button', text: '消す', onclick: function () {
+      if (!confirm('「' + f['名前'] + '」を、' + u['氏名'] + '様の禁止食から消します。よろしいですか？')) return;
+      rfCall('deleteRestrictedFood', { siteId: u['拠点ID'], userId: u['利用者ID'], foodId: f['禁止食ID'] }, del, '消しました');
+    } });
+    var by = f['直した人'] ? '直した人：' + f['直した人'] + '（' + f['直した日時'].slice(5, 16) + '）' : '登録：' + f['登録した人'] + '（' + f['登録日時'].slice(5, 16) + '）';
+    body.appendChild(el('tr', {}, [el('td', {}, [nm, el('div', { class: 'small', text: by })]), el('td', {}, [kd]), el('td', {}, [lv]), el('td', {}, [el('div', { class: 'row' }, [save, del])])]));
+  });
+  var add = $('rfAdd'); add.innerHTML = '';
+  var nm = rfNameInput(''), kd = rfSelect(S.all.rf.kinds, 'アレルギー', '種類'), lv = rfSelect(S.all.rf.levels, '', '重症度');
+  var go = el('button', { class: 'btn', type: 'button', text: '足す', onclick: function () {
+    rfCall('saveRestrictedFood', { siteId: u['拠点ID'], userId: u['利用者ID'], food: { '名前': nm.value, '種類': kd.value, '重症度': lv.value } }, go, '足しました');
+  } });
+  add.appendChild(nm); add.appendChild(kd); add.appendChild(lv); add.appendChild(go);
+}
+function rfCall(action, payload, btn, done) {
+  showError('rfError', '');
+  btn.disabled = true;
+  api(action, payload).then(function (d) {
+    applyState(d);
+    renderRf();
+    toast('禁止食を' + done);
+  }).catch(function (err) {
+    btn.disabled = false;
+    showError('rfError', err.message);
+  });
+}
+$('rfClose').addEventListener('click', function () { $('rfModal').classList.remove('on'); });
+// 内訳：選んだ食事を食べる方のうち、禁止食がある方（重い方を先に）。印刷にも入れる
+function renderBdRf(rows) {
+  var box = $('bdRf'); box.innerHTML = '';
+  var list = rows.map(function (r) { return { r: r, u: kUser(r) }; }).filter(function (x) { return x.u && rfOf(x.u).length; });
+  if (!list.length) return;
+  var heavy = function (x) { return rfOf(x.u).some(function (f) { return f['重症度'] === '重い'; }) ? 0 : 1; };
+  list.sort(function (a, b) { return heavy(a) - heavy(b) || a.u['読み'].localeCompare(b.u['読み'], 'ja'); });
+  box.appendChild(el('div', { class: 'rf-list' }, [
+    el('h3', { text: '⚠ 禁止食がある方（' + list.length + ' 人）' }),
+    el('ul', {}, list.map(function (x) {
+      return el('li', {}, [el('b', { text: x.u['氏名'] + '様' }), '（' + siteName(x.u['拠点ID']) + '・' + x.u['フロア'] + '）：', rfChips(x.u)]);
+    }))
+  ]));
 }
 $('pickManual').addEventListener('click', function () { $('pickerSearch').value = ''; openPicker('all'); setTimeout(function () { $('pickerSearch').focus(); }, 250); });
 $('pickerShowAll').addEventListener('click', function () { $('pickerSearch').value = ''; openPicker('all'); });
@@ -1222,6 +1359,7 @@ function renderCell() {
   if (!a || !u) { closeCell(); return; }
   $('cpTitle').textContent = md(d) + '（' + wd(d) + '）' + m + 'の食事';
   $('cpNote').textContent = u['氏名'] + '様' + (pastDeadline(d, m) ? '／締め切りを過ぎています（変えたら、厨房へ電話で一報を）' : '');
+  rfFill($('cpRf'), rfOf(u).length ? u : null, false);
   var eat = a['食べる'] === 'はい';
   $('cpYes').classList.toggle('on', eat); $('cpNo').classList.toggle('on', !eat);
   $('cpWhy').textContent = eat ? '' : '理由：' + (a['理由'] || '―');
@@ -1791,6 +1929,7 @@ function renderKitchen() {
       el('div', {}, [el('b', {}, [el('span', { class: 'site-tag', text: siteName(r['拠点ID']) }), (u ? u['氏名'] + '様' : r['利用者ID']) + '（' + (u ? u['フロア'] + '・' + u['利用区分'] : '') + '）']),
         el('span', { class: 'badge wait', text: '受付' }),
         r['締め切りを過ぎているか'] === 'はい' ? el('span', { class: 'badge late', text: '締め切りを過ぎています' }) : null]),
+      u && rfOf(u).length ? el('div', { class: 'rf-box' }, [el('span', { class: 'lab', text: '禁止食' }), rfChips(u)]) : null,
       el('div', { class: 'pre', text: r['説明'] }),
       el('div', { class: 'meta', text: r['依頼番号'] + '／' + r['受付日時'].slice(5, 16) + '／' + r['入力の方法'] + '／入れた人：' + (r['入れた人'] || '―') }),
       el('div', { class: 'row', style: 'margin-top:6px' }, [canConfirm(r['拠点ID']) ? btn : el('span', { class: 'small', text: '見るだけ（確定は厨房）' }), detailButton(r, detail)]),
@@ -1845,6 +1984,7 @@ function renderBreakdown() {
   var last = (S.lastChanges || []).filter(function (c) { return c.date === d && c.meal === meal; });
   var lu = last.length && S.kdata.users.find(function (u) { return u['利用者ID'] === S.lastChangedUser && u['拠点ID'] === S.lastChangedSite; });
   $('bdLast').textContent = last.length ? '直前に確定した変更：' + (lu ? lu['氏名'] + '様' : S.lastChangedUser) + '　' + last.map(function (c) { return c.item === '食べる' ? (c.after === 'はい' ? '食べる' : '食べない') : c.item + ' ' + (c.before || 'なし') + '→' + (c.after || 'なし'); }).join('／') : '';
+  renderBdRf(rows);
   renderBdNotes(rows);
   var box = $('breakdown'); box.innerHTML = ''; $('bdNames').innerHTML = '';
   var who = function (list) { return list.map(function (r) { var u = kUser(r); return (u ? u['氏名'] + '様' : r['利用者ID']) + (S.kFilter ? '' : '（' + siteName(r['拠点ID']) + '）'); }).join('、'); };
@@ -1952,6 +2092,7 @@ function renderSchedUser() {
   var rows = S.kdata.schedule.filter(function (x) { return x['利用者ID'] === cur; });
   var u = userById(cur);
   var box = $('schedTable'); box.innerHTML = '';
+  var rfb = el('div', { class: 'rf-box' }); rfFill(rfb, u, true); box.appendChild(rfb);
   box.appendChild(itemsChips(u, null, [['とろみ', u['とろみ']]]));
   box.appendChild(el('p', { class: 'sub', text: '○＝食べる、×＝食べない（× にマウスを当てると理由）' }));
   box.appendChild(scheduleTable(rows, null, S.lastChanged.length && cur === S.lastChangedUser ? S.lastChanged : null));
