@@ -1932,8 +1932,9 @@ function scheduleTable(beforeRows, afterRows, changed, maxDays) {
 function applyChoice(c) {
   var r = S.result, p = r.plan;
   S.result = Object.assign({}, r, {
-    masked: Object.assign({}, r.masked, { operations: c.operations, explanation: c.maskedExplanation, question: { text: '', choices: [] } }),
-    plan: Object.assign({}, p, { operations: c.operations, explanation: c.explanation, question: { text: '', choices: [] } }),
+    masked: Object.assign({}, r.masked, { operations: c.operations, explanation: c.maskedExplanation, question: { text: c.next ? c.next.maskedText : '', choices: [] } }),
+    // その答えでも終わりが分からないときは、続けて「いつ終わりですか？」と聞く（更問い。質問は答えに付いて届いている）
+    plan: Object.assign({}, p, { operations: c.operations, explanation: c.explanation, question: c.next ? { text: c.next.text, choices: c.next.choices } : { text: '', choices: [] } }),
     check: c.check, preview: c.preview, answered: { question: p.question.text, answer: c.label }
   });
   S.said.push({ kind: '答え', text: c.label }); renderSaid();
