@@ -408,6 +408,10 @@
   .note { border: 1.5px dashed #e8d48f; border-radius: 16px; }
   .err { border-radius: 16px; border: 1.5px dashed #ecb2a6; }
   .okbox { border-radius: 16px; border: 1.5px dashed var(--mint-line); }
+  .setbox { border: 1.5px solid var(--accent); border-radius: 16px; background: var(--mint); padding: 10px 14px; margin: 10px 0; font-size: 15px; }
+  .setbox b { display: block; margin-bottom: 2px; }
+  .setbox .row { margin: 4px 0; }
+  .adm-form .wide { grid-column: 1 / -1; }
   .explain { border-radius: 20px; border: 2px dashed var(--accent); background: var(--mint); }
   .question, .plan-loading { border-radius: 16px; }
   .plan-who { border-radius: 16px; border-left: 0; border: 2px dashed var(--mint-line); background: var(--mint); }
@@ -887,6 +891,19 @@ function itemsChips(r, base, extra) {
   });
   (extra || []).forEach(function (x) { box.appendChild(el('span', { class: 'it' }, [el('small', { text: x[0] }), el('b', { text: x[1] })])); });
   return box;
+}
+// 利用者の設定が変わる所（終わりの無い変更のとき）
+function settingBox(title, texts) {
+  if (!texts || !texts.length) return null;
+  return el('div', { class: 'setbox' }, [el('b', { text: title })].concat(texts.map(function (t) { return el('div', { text: t }); })));
+}
+// これから始まる設定の変更（予告）
+function comingOf(u) { return (S.all.settingChanges || []).filter(function (c) { return c.siteId === u['拠点ID'] && c.userId === u['利用者ID']; }); }
+// 食事によって違う設定（夕だけ半分、など）の文
+function perMealTexts(u) {
+  if (!u['食事ごとの設定']) return [];
+  var per = JSON.parse(u['食事ごとの設定']);
+  return Object.keys(per).map(function (k) { return k + '：' + Object.keys(per[k]).map(function (m) { return m + 'は' + per[k][m]; }).join('、'); });
 }
 // 曜日ごとの食事（利用者ごと。{月:[朝,昼,…],…}）
 function weeklyOf(u) { return JSON.parse(u['曜日ごとの食事']); }
@@ -1539,7 +1556,10 @@ function renderRecent() {
   box.appendChild(itemsChips(u, null, [['とろみ', u['とろみ']]]));
   box.lastChild.appendChild(el('span', { class: 'it info' }, [el('small', { text: '区分' }), el('b', { text: u['利用区分'] })]));
   box.lastChild.appendChild(el('span', { class: 'it info' }, [el('small', { text: '食べる日' }), el('b', { text: weeklyText(weeklyOf(u)) })]));
-  if (isEnded(u)) box.lastChild.appendChild(el('span', { class: 'it info' }, [el('small', { text: '利用終了' }), el('b', { text: u['利用終了日'] })]));
+  perMealTexts(u).forEach(function (t) { box.lastChild.appendChild(el('span', { class: 'it info' }, [el('small', { text: '食事ごと' }), el('b', { text: t })])); });
+  if (u['利用終了日']) box.lastChild.appendChild(el('span', { class: 'it info' }, [el('small', { text: '利用終了' }), el('b', { text: u['利用終了日'] + (u['利用終了の食事'] ? ' ' + u['利用終了の食事'] + 'まで' : '') })]));
+  var coming = settingBox('これから変わる設定', comingOf(u).map(function (c) { return c.text; }));
+  if (coming) box.appendChild(coming);
   box.appendChild(el('div', { class: 'hint', text: 'マスを押すと、右のパネルで「食べる・食べない」と食事の種類（主食をおかゆに など）を変えられます' }));
   var before = beforeRows();
   var tbl = el('table', {});
@@ -1826,6 +1846,8 @@ function renderPlan() {
     p.operations.forEach(function (op) { ul.appendChild(el('li', { text: opText(op) })); });
     body.appendChild(ul);
   }
+  var sets = !(p.question && p.question.text) && settingBox('利用者情報も変わります（厨房が確認した後）', (r.preview || {}).settings);
+  if (sets) body.appendChild(sets);
   body.appendChild(el('p', { class: 'sub', text: 'そう読んだ理由：' + p.rationale }));
   if (r.answered) body.appendChild(el('div', { class: 'okbox', text: 'AIの質問「' + r.answered.question + '」に「' + r.answered.answer + '」と答えました。' }));
   r.check.errors.forEach(function (m) { body.appendChild(el('div', { class: 'err', text: m })); });
@@ -2010,6 +2032,8 @@ function drawDetail(r, box) {
   var ul = el('ul', {});
   st.preview.operations.forEach(function (op) { ul.appendChild(el('li', { text: opText(op) })); });
   box.appendChild(ul);
+  var sets = settingBox('確認すると、利用者情報も変わります', pv.settings);
+  if (sets) box.appendChild(sets);
   if (!pv.changed.length) box.appendChild(el('div', { class: 'note', text: '今の予定に当てても、変わる所はありません。' }));
   box.appendChild(el('div', { class: 'small', text: (u ? u['氏名'] + '様' : r['利用者ID']) + 'の予定（色の付いた所が、確認すると変わります）' }));
   box.appendChild(el('div', { class: 'tbl-wrap' }, [scheduleTable(pv.before, pv.after, pv.changed, PLAN_DAYS)]));
@@ -2504,7 +2528,7 @@ function renderUserForm(u) {
     f.appendChild(inp);
   };
   USER_TEXT_FIELDS.slice(0, 3).forEach(function (x) { text(x[0], x[1], u ? (u[x[0]] || '') : ''); });
-  // 区分は、この拠点の区分から選ぶ（区分を変えても同じ利用者のまま。依頼で変えていない予定は新しい設定に合わせ直す）
+  // 区分は、この拠点の区分から選ぶ（区分を変えても同じ利用者のまま。予定は新しい設定に合わせ直す）
   f.appendChild(el('label', { for: 'uf_利用区分', text: '利用区分' }));
   var catSel = el('select', { id: 'uf_利用区分' }, siteCats(S.adm.site).map(function (c) { return el('option', { value: c.name, text: c.name + '（' + c.kind + '）' }); }));
   catSel.value = u ? u['利用区分'] : ($('userCat').value || (siteCats(S.adm.site)[0] || {}).name || '');
@@ -2535,7 +2559,27 @@ function renderUserForm(u) {
   text('とろみ', 'あり か なし', u ? (u['とろみ'] || '') : 'なし');
   USER_CODE_FIELDS.forEach(function (x) { text(x[0], x[1], u ? (u[x[0]] || '') : ''); });
   f.appendChild(el('span', { class: 'small', text: '' }));
-  f.appendChild(el('span', { class: 'small', text: '直したときは、依頼で変えていない予定を、新しい設定（区分・食べる日と食事・形態と量）に合わせ直します。利用者コードは、先方のシステムの利用者と対応させるためのものです（空でも使えます）。' }));
+  f.appendChild(el('span', { class: 'small', text: '利用者コードは、先方のシステムの利用者と対応させるためのものです（空でも使えます）。' }));
+  // 変更の開始日：形態と量・とろみ・食べる日と食事は、この日のこの食事から変わる（2026-12-22 ご指示）。初めは明日の朝
+  if (u) {
+    var from = el('input', { type: 'date', id: 'uf_from', min: S.all.today }); from.value = S.all.days[1];
+    var fromMeal = el('select', { id: 'uf_fromMeal' }, S.all.meals.map(function (m) { return el('option', { value: m, text: m + (m === 'おやつ' ? '' : '食') + 'から' }); }));
+    var kids = [el('b', { text: '食事の設定の、変更の開始日' }), el('div', { class: 'row' }, [from, fromMeal]),
+      el('div', { class: 'small', text: '食べる日と食事・主食〜飲料・とろみを直したときは、ここで選んだ食事から変わります。もう作ってある予定も直します。氏名・フロア・区分・利用の開始日と終了日などは、保存するとすぐに変わります。' })];
+    perMealTexts(u).forEach(function (t) {
+      kids.push(el('div', { text: '今の設定で、食事によって違うもの　' + t }));
+      kids.push(el('label', { class: 'small' }, [el('input', { type: 'checkbox', class: 'uf_same', value: t.split('：')[0] }), ' すべての食事を、上の「' + t.split('：')[0] + '」の欄と同じにする']));
+    });
+    comingOf(u).forEach(function (c) {
+      kids.push(el('div', { class: 'row' }, [el('span', { text: '予定：' + c.text }), el('button', { class: 'btn sec', type: 'button', text: '取りやめる', onclick: function () {
+        if (!confirm('「' + c.text + '」を取りやめます。よろしいですか？')) return;
+        api('cancelSetting', { siteId: S.adm.site, settingId: c.id }).then(function (d) { toast('取りやめました'); applyState(d); renderUserList(); renderUserForm(userById(u['利用者ID'])); })
+          .catch(function (err) { toast(err.message); });
+      } })]));
+    });
+    f.appendChild(el('div', { class: 'setbox wide' }, kids));
+  }
+  S.adm.userBase = u ? u : null;   // 開いたときの内容。保存までに依頼などで変わっていたら、サーバーが止める
   $('userRetire').hidden = !u || !!(u['利用終了日'] && u['利用終了日'] <= S.all.today);
 }
 $('userClear').addEventListener('click', function () { renderUserForm(null); $('userResult').innerHTML = ''; });
@@ -2552,7 +2596,10 @@ $('userSave').addEventListener('click', function () {
   $('uf_week').querySelectorAll('input:checked').forEach(function (c) { week[c.getAttribute('data-day')].push(c.getAttribute('data-meal')); });
   user['曜日ごとの食事'] = week;
   $('userSave').disabled = true;
-  api('saveUser', { siteId: S.adm.site, user: user }).then(function (d) {
+  var base = {}, u0 = S.adm.userBase;
+  if (u0) ITEMS().concat(['とろみ', '曜日ごとの食事']).forEach(function (k) { base[k] = u0[k]; });
+  var same = Array.prototype.map.call($('userForm').querySelectorAll('.uf_same:checked'), function (c) { return c.value; });
+  api('saveUser', { siteId: S.adm.site, user: user, base: base, sameForAll: same, startDate: u0 ? $('uf_from').value : '', startMeal: u0 ? $('uf_fromMeal').value : '' }).then(function (d) {
     toast('保存しました：' + d.savedUserId); applyState(d); renderUserList(); renderUserForm(null); showUserResult(d);
   }).catch(function (err) { $('userResult').innerHTML = ''; $('userResult').appendChild(el('div', { class: 'err', text: err.message })); })
     .then(function () { $('userSave').disabled = false; });
@@ -2560,7 +2607,7 @@ $('userSave').addEventListener('click', function () {
 // 今日で退所：利用終了日を今日にして保存する（明日から予定が「利用終了」になる。記録のため名簿からは消さない）
 $('userRetire').addEventListener('click', function () {
   var u = userById(S.adm.userEditing); if (!u) return;
-  if (!confirm(u['氏名'] + '様を、今日（' + S.all.today + '）で退所にします。明日からの予定は「利用終了」になります（依頼で変えた所は残ります）。よろしいですか？')) return;
+  if (!confirm(u['氏名'] + '様を、今日（' + S.all.today + '）で退所にします。明日からの予定は「利用終了」になります。よろしいですか？')) return;
   $('uf_利用終了日').value = S.all.today;
   $('userSave').click();
 });
