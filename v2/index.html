@@ -76,7 +76,16 @@
   /* 利用者のカード（人を選ぶ前だけ出す） */
   .uc-tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; }
   .uc-tools input { flex: 1 1 220px; min-height: 44px; }
-  #cardsCard .floors { margin: 0 0 8px; }
+  /* 絞り込み：項目ごとに1行。左に項目名、右は1本の枠につなぎ、「この枠の中から1つ選ぶ」と分かるようにする */
+  .uc-filters { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 12px; align-items: center; margin-bottom: 8px; }
+  .uc-filter { display: contents; }
+  .uc-filter[hidden] { display: none; }
+  .uc-filter > .lab { font-size: 13px; font-weight: 700; color: var(--muted); white-space: nowrap; }
+  .uc-seg { display: flex; flex-wrap: wrap; justify-self: start; gap: 2px; padding: 3px; border-radius: 22px; background: var(--mint); border: 1.5px solid var(--mint-line); }
+  .uc-seg button { border: 1.5px solid transparent; border-radius: 999px; background: transparent; color: var(--ink); min-height: 36px; padding: 2px 14px; font-size: 14px; }
+  .uc-seg button:hover { border-color: var(--mint-line); }
+  .uc-seg button.on { background: var(--surface); border-color: var(--accent); color: var(--accent); font-weight: 900; box-shadow: 0 1px 3px rgba(60,80,50,.2); }
+  @media (max-width: 520px) { .uc-filters { gap: 8px; } .uc-seg button { padding: 2px 9px; font-size: 13px; } }
   .uc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: 12px; margin-top: 10px; }
   .uc { display: flex; flex-direction: column; gap: 8px; text-align: left; border: 1.5px solid var(--line); border-radius: 20px; background: var(--surface); color: var(--ink); padding: 12px 14px; cursor: pointer; font: inherit; min-width: 0; }
   .uc:hover { border-color: var(--accent); box-shadow: 0 2px 8px rgba(120,110,70,.14); }
@@ -531,9 +540,11 @@
       <div id="cardsWait" class="small">利用者の一覧を読み込んでいます…（この間も話せます）</div>
       <div id="cardsBody" hidden>
         <div class="uc-tools"><input type="text" id="cardsSearch" placeholder="名前・読みで探す" aria-label="名前・読みで探す" autocomplete="off"></div>
-        <div class="floors" id="cardsFloors"></div>
-        <div class="floors" id="cardsCats"></div>
-        <div class="floors" id="cardsOnly"></div>
+        <div class="uc-filters">
+          <div class="uc-filter"><span class="lab" id="cardsFloorsLab">フロア</span><div class="uc-seg" id="cardsFloors" role="group" aria-labelledby="cardsFloorsLab"></div></div>
+          <div class="uc-filter"><span class="lab" id="cardsCatsLab">区分</span><div class="uc-seg" id="cardsCats" role="group" aria-labelledby="cardsCatsLab"></div></div>
+          <div class="uc-filter"><span class="lab" id="cardsOnlyLab">状況</span><div class="uc-seg" id="cardsOnly" role="group" aria-labelledby="cardsOnlyLab"></div></div>
+        </div>
         <div class="small" id="cardsCount"></div>
         <div class="uc-grid" id="cardsList"></div>
         <div class="row" style="margin-top:12px"><button class="btn sec" id="cardsMore" hidden>もっと見る</button></div>
@@ -1293,16 +1304,16 @@ function renderCards() {
   if (!S.cards) S.cards = { floor: '', cat: defaultCat([S.siteId]), only: '', max: CARDS_STEP };
   var c = S.cards, users = S.data.users;
   var chips = function (box, items, cur, set) {
-    box.innerHTML = ''; box.hidden = items.length < 2;
-    items.forEach(function (x) { box.appendChild(el('button', { type: 'button', class: x[0] === cur ? 'on' : '', text: x[1], onclick: function () { set(x[0]); c.max = CARDS_STEP; renderCards(); } })); });
+    box.innerHTML = ''; box.parentNode.hidden = items.length < 2;   // 選ぶものが1つなら、項目名ごと出さない
+    items.forEach(function (x) { box.appendChild(el('button', { type: 'button', class: x[0] === cur ? 'on' : '', 'aria-pressed': String(x[0] === cur), text: x[1], onclick: function () { set(x[0]); c.max = CARDS_STEP; renderCards(); } })); });
   };
   var state = {}; users.forEach(function (u) { state[u['利用者ID']] = cardState(u); });
   var floors = uniq(users.map(function (u) { return u['フロア']; })).sort(), cats = siteCats(S.siteId).map(function (x) { return x.name; });
   if (c.cat && cats.indexOf(c.cat) < 0) c.cat = '';
-  chips($('cardsFloors'), floors.length > 1 ? [['', 'すべてのフロア']].concat(floors.map(function (f) { return [f, f]; })) : [], c.floor, function (v) { c.floor = v; });
-  chips($('cardsCats'), cats.length > 1 ? [['', 'すべての区分']].concat(cats.map(function (f) { return [f, f]; })) : [], c.cat, function (v) { c.cat = v; });
+  chips($('cardsFloors'), floors.length > 1 ? [['', 'すべて']].concat(floors.map(function (f) { return [f, f]; })) : [], c.floor, function (v) { c.floor = v; });
+  chips($('cardsCats'), cats.length > 1 ? [['', 'すべて']].concat(cats.map(function (f) { return [f, f]; })) : [], c.cat, function (v) { c.cat = v; });
   var waits = users.filter(function (u) { return state[u['利用者ID']].k === 'wait'; }).length;
-  chips($('cardsOnly'), [['', 'すべての方'], ['rf', '禁止食がある方'], ['wait', '厨房確認待ち（' + waits + '）']], c.only, function (v) { c.only = v; });
+  chips($('cardsOnly'), [['', 'すべて'], ['rf', '禁止食あり'], ['wait', '確認待ち（' + waits + '）']], c.only, function (v) { c.only = v; });
   var q = $('cardsSearch').value.replace(/[\s　]+/g, ''), qh = toHiragana(q);
   var list = users.filter(function (u) {
     if (c.floor && u['フロア'] !== c.floor) return false;
