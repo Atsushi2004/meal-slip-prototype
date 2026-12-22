@@ -104,6 +104,28 @@
   .uc-food small { display: block; font-size: 12px; color: var(--muted); }
   .uc-food b { font-size: 15px; }
   .uc-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: auto; padding-top: 8px; border-top: 1px solid var(--line); font-size: 13px; }
+  /* 利用終了者を表示する：入・切のトグル */
+  .uc-toggle { display: inline-flex; align-items: center; gap: 10px; min-height: 40px; font-size: 14px; cursor: pointer; }
+  .uc-toggle[hidden] { display: none; }
+  .uc-toggle input { appearance: none; -webkit-appearance: none; flex: none; width: 46px; height: 26px; min-height: 0; margin: 0; padding: 0; border-radius: 999px; border: 1.5px solid var(--line); background: var(--line); position: relative; cursor: pointer; transition: background .15s; }
+  .uc-toggle input::after { content: ''; position: absolute; top: 2px; left: 2px; width: 19px; height: 19px; border-radius: 50%; background: var(--surface); box-shadow: 0 1px 2px rgba(60,80,50,.35); transition: left .15s; }
+  .uc-toggle input:checked { background: var(--accent); border-color: var(--accent); }
+  .uc-toggle input:checked::after { left: 22px; }
+  .uc-toggle input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .uc.sel { border: 2px solid var(--accent); background: var(--mint); }
+  .uc.sel .uc-food span { background: var(--surface); }
+  /* 人を選んだ後の切り替え：選んだ方の予定 ／ 利用者の一覧（選び直す） */
+  .care-tabs { display: flex; gap: 6px; padding: 0 20px; margin-bottom: -2px; position: relative; z-index: 1; }
+  .care-tabs[hidden] { display: none; }
+  .care-tabs button { border: 1.5px solid var(--line); border-bottom: 0; border-radius: 18px 18px 0 0; background: var(--bg); color: var(--muted); font: inherit; font-weight: 700; min-height: 46px; padding: 6px 20px; min-width: 0; }
+  .care-tabs button:hover { color: var(--ink); }
+  .care-tabs button.on { background: var(--surface); color: var(--accent); border-color: var(--accent); font-weight: 900; box-shadow: inset 0 4px 0 var(--accent); }
+  #care.list #planCard, #care.list #editCard { display: none; }
+  .wrong { border: 2px solid var(--warn); border-radius: 18px; background: var(--warn-bg); padding: 14px 16px; }
+  .wrong h3 { margin: 0 0 6px; color: var(--warn); font-size: 18px; }
+  .wrong .now { margin: 8px 0; }
+  .wrong .choices button { text-align: left; }
+  @media (max-width: 520px) { .care-tabs { padding: 0 8px; } .care-tabs button { flex: 1 1 0; padding: 6px 8px; font-size: 14px; } }
   .uc-go { flex: none; margin-left: auto; border-radius: 999px; background: var(--mint); border: 1.5px solid var(--mint-line); font-weight: 700; padding: 5px 14px; }
   /* 管理の表の中のボタンは小さく、横に並べる */
   #accList .btn, #admUsers .btn, #admStaff .btn { min-height: 32px; padding: 2px 10px; font-size: 13px; }
@@ -534,9 +556,16 @@
       <div id="careError"></div>
     </div>
 
-    <!-- 利用者のカード：人を選ぶ前だけ出す。押すと「人を手動で選ぶ」と同じ流れになる（大橋さんの案をもとに。2026-12-22 ご指示） -->
+    <!-- 人を選んだ後の切り替え（版32。人を選び直せるように、一覧をもう一度出す） -->
+    <div class="care-tabs" id="careTabs" role="tablist" hidden>
+      <button type="button" role="tab" id="careTabPlan"></button>
+      <button type="button" role="tab" id="careTabList">利用者を選び直す</button>
+    </div>
+
+    <!-- 利用者のカード：人を選ぶ前と、「利用者を選び直す」のタブを押したときに出す。押すと「人を手動で選ぶ」と同じ流れになる（大橋さんの案をもとに。2026-12-22 ご指示） -->
     <div class="card" id="cardsCard">
       <h2>利用者から選ぶ</h2>
+      <div class="note" id="cardsNote" hidden></div>
       <div id="cardsWait" class="small">利用者の一覧を読み込んでいます…（この間も話せます）</div>
       <div id="cardsBody" hidden>
         <div class="uc-tools"><input type="text" id="cardsSearch" placeholder="名前・読みで探す" aria-label="名前・読みで探す" autocomplete="off"></div>
@@ -545,6 +574,7 @@
           <div class="uc-filter"><span class="lab" id="cardsCatsLab">区分</span><div class="uc-seg" id="cardsCats" role="group" aria-labelledby="cardsCatsLab"></div></div>
           <div class="uc-filter"><span class="lab" id="cardsOnlyLab">状況</span><div class="uc-seg" id="cardsOnly" role="group" aria-labelledby="cardsOnlyLab"></div></div>
         </div>
+        <label class="uc-toggle" id="cardsEndedBox"><input type="checkbox" role="switch" id="cardsEnded"><span>利用終了者を表示する</span></label>
         <div class="small" id="cardsCount"></div>
         <div class="uc-grid" id="cardsList"></div>
         <div class="row" style="margin-top:12px"><button class="btn sec" id="cardsMore" hidden>もっと見る</button></div>
@@ -1267,18 +1297,19 @@ function renderPickerList() {
   if (!list.length) box.appendChild(el('p', { class: 'sub', text: '当てはまる人がいません。' }));
 }
 function chooseUser(id) {
+  var redo = isWrongPerson() && id !== S.userId;   // AIが「人が違う」と知らせた後の選び直しは、そのまま読み取り直す
+  if (id !== S.userId) S.sure = '';
   if (S.userId && id !== S.userId) {
     // 別の方に替えたら、前の方のAIの読み取り・手で直したマスは使わない
     // （AIに伝えた文は欄に戻し、職員が書いた理由・連絡は残す）
-    var said = S.said.map(function (x) { return x.text; }).filter(Boolean).join(' ');
-    if (said) $('inputText').value = said;
-    S.said = []; S.result = null; S.draftId = ''; $('planCard').hidden = true; $('planBody').innerHTML = '';
+    takeBackSaid();
     S.edits = {};
   }
   if (S.cell) closeCell();
-  S.userId = id; S.recentOffset = 0;
+  S.userId = id; S.recentOffset = 0; S.view = '';
   closePicker(); renderTarget(); renderSaid(); renderRecent(); renderMasked(); updateMainLabels(); renderCards();
   showError('careError', '');
+  if (redo) rereadSure();
 }
 // ---------- 利用者のカード（版31。大橋さんの案をもとに） ----------
 var CARDS_STEP = 24;   // 一度に出す枚数。人数が多くても画面が重くならないように
@@ -1302,29 +1333,37 @@ function cardState(u) {
   if (mine.some(function (r) { return r['状態'] === '反映済み' && String(r['厨房が確認した日時']).slice(0, 10) === S.all.today; })) return { k: 'done', t: '厨房確認済み' };
   return { k: 'none', t: '変更なし' };
 }
+function toTarget() {
+  var top = $('targetBox').getBoundingClientRect().top + window.scrollY - document.querySelector('header').offsetHeight - 12;
+  if (window.scrollY > top) window.scrollTo({ top: Math.max(0, top) });
+}
 function userCard(u, st) {
   var food = function (k) { var q = u[k + 'の量']; return el('span', {}, [el('small', { text: k }), el('b', { text: u[k] + (q && q !== '普通' ? '・' + q : '') })]); };
   var foot = st.why ? '理由：' + st.why : (comingOf(u).length ? 'これから変わる設定あり' : (u['とろみ'] && u['とろみ'] !== 'なし' ? 'とろみ：' + u['とろみ'] : ''));
-  return el('button', { type: 'button', class: 'uc ' + st.k, 'data-user': u['利用者ID'], onclick: function () {
+  return el('button', { type: 'button', class: 'uc ' + st.k + (u['利用者ID'] === S.userId ? ' sel' : ''), 'data-user': u['利用者ID'], onclick: function () {
     chooseUser(u['利用者ID']);
-    // カードが消えて画面の位置がずれるので、選んだ方の名前が見える所へ送る
-    var top = $('targetBox').getBoundingClientRect().top + window.scrollY - document.querySelector('header').offsetHeight - 12;
-    if (window.scrollY > top) window.scrollTo({ top: Math.max(0, top) });
+    toTarget();   // カードが消えて画面の位置がずれるので、選んだ方の名前が見える所へ送る
   } }, [
     el('span', { class: 'uc-top' }, [el('b', { text: u['氏名'] + ' 様' }), el('span', { class: 'uc-st ' + st.k, text: st.t })]),
     el('span', { class: 'uc-meta' }, [el('span', { text: u['フロア'] + '・' + u['利用区分'] })].concat(rfOf(u).length ? rfOf(u).map(rfChip) : [el('span', { text: '禁止食なし' })])),
     el('span', { class: 'uc-food' }, [food('主食'), food('主菜')]),
-    el('span', { class: 'uc-foot' }, [el('span', { text: foot }), el('span', { class: 'uc-go', text: '変更・休止' })])
+    el('span', { class: 'uc-foot' }, [el('span', { text: foot }), el('span', { class: 'uc-go', text: u['利用者ID'] === S.userId ? '✓ 選択中' : (S.userId ? 'この方に替える' : '変更・休止') })])
   ]);
 }
 function renderCards() { keepScroll($('cardsList'), drawCards); }
 function drawCards() {
   var card = $('cardsCard');
-  card.hidden = !!S.userId;   // 人を選んだら出さない（選んだ後の流れは、これまでと同じ）
-  if (!S.data || S.userId) return;
+  card.hidden = !!S.userId && S.view !== 'list';   // 人を選んだら隠す。「利用者を選び直す」のタブを押したら、もう一度出す
+  if (!S.data || card.hidden) return;
+  // 選び直すと何が起きるかを、先に知らせる
+  var note = !S.userId ? '' : isWrongPerson() ? '正しい方を選ぶと、話した内容をそのまま、その方の変更としてAIがもう一度読み取ります。'
+    : (S.said.length || Object.keys(S.edits || {}).length) ? '別の方を選ぶと、話した内容は上の欄に戻ります。表のマスを手で直した分は消えます。' : '';
+  $('cardsNote').textContent = note; $('cardsNote').hidden = !note;
   $('cardsWait').hidden = true; $('cardsBody').hidden = false;
-  if (!S.cards) S.cards = { floor: '', cat: defaultCat([S.siteId]), only: '', max: CARDS_STEP };
+  if (!S.cards) S.cards = { floor: '', cat: defaultCat([S.siteId]), only: '', ended: false, max: CARDS_STEP };   // 利用終了の方は、初めは出さない
   var c = S.cards, users = S.data.users;
+  $('cardsEnded').checked = c.ended;
+  $('cardsEndedBox').hidden = !users.some(isEnded);   // 利用終了の方がいない拠点では出さない
   var chips = function (box, items, cur, set) {
     box.innerHTML = ''; box.parentNode.hidden = items.length < 2;   // 選ぶものが1つなら、項目名ごと出さない
     items.forEach(function (x) { box.appendChild(el('button', { type: 'button', class: x[0] === cur ? 'on' : '', 'aria-pressed': String(x[0] === cur), text: x[1], onclick: function () { set(x[0]); c.max = CARDS_STEP; renderCards(); } })); });
@@ -1337,27 +1376,89 @@ function drawCards() {
   var waits = users.filter(function (u) { return state[u['利用者ID']].k === 'wait'; }).length;
   chips($('cardsOnly'), [['', 'すべて'], ['rf', '禁止食あり'], ['wait', '確認待ち（' + waits + '）']], c.only, function (v) { c.only = v; });
   var q = $('cardsSearch').value.replace(/[\s　]+/g, ''), qh = toHiragana(q);
-  var list = users.filter(function (u) {
+  var match = users.filter(function (u) {
     if (c.floor && u['フロア'] !== c.floor) return false;
     if (c.cat && u['利用区分'] !== c.cat) return false;
     if (c.only === 'rf' && !rfOf(u).length) return false;
     if (c.only === 'wait' && state[u['利用者ID']].k !== 'wait') return false;
     return !q || u['氏名'].replace(/[\s　]+/g, '').indexOf(q) >= 0 || toHiragana(u['読み'].replace(/[\s　]+/g, '')).indexOf(qh) >= 0;
-  }).sort(function (a, b) { return (isEnded(a) ? 1 : 0) - (isEnded(b) ? 1 : 0) || a['読み'].localeCompare(b['読み'], 'ja'); });
+  });
+  var list = match.filter(function (u) { return c.ended || !isEnded(u); }), hiddenEnded = match.length - list.length;
+  list.sort(function (a, b) { return (isEnded(a) ? 1 : 0) - (isEnded(b) ? 1 : 0) || a['読み'].localeCompare(b['読み'], 'ja'); });
   $('cardsCount').textContent = list.length + ' 人（読みの順）' + (S.all.partial ? '／今日の予定を読み込んでいます…' : '');
   // 出す方が前と同じなら、カードは作り直さない（ちらつき防止）
-  var box = $('cardsList'), sig = JSON.stringify([c.max, list.map(function (u) { return u['利用者ID']; })]);
+  var box = $('cardsList'), sig = JSON.stringify([c.max, S.userId, hiddenEnded, list.map(function (u) { return u['利用者ID']; })]);
   if (c.all === S.all && c.sig === sig) return;
   c.all = S.all; c.sig = sig;
   box.innerHTML = '';
   list.slice(0, c.max).forEach(function (u) { box.appendChild(userCard(u, state[u['利用者ID']])); });
-  if (!list.length) box.appendChild(el('p', { class: 'sub', text: '当てはまる人がいません。' }));
+  if (!list.length) box.appendChild(el('p', { class: 'sub', text: '当てはまる人がいません。' + (hiddenEnded ? '利用終了の方の中には ' + hiddenEnded + ' 人います（「利用終了者を表示する」を入れると出ます）。' : '') }));
   $('cardsMore').hidden = list.length <= c.max;
   $('cardsMore').textContent = 'もっと見る（残り ' + (list.length - c.max) + ' 人）';
 }
 searchBox($('cardsSearch'), function () { if (S.cards) { S.cards.max = CARDS_STEP; renderCards(); } });
+$('cardsEnded').addEventListener('change', function () { if (S.cards) { S.cards.ended = this.checked; S.cards.max = CARDS_STEP; renderCards(); } });
 $('cardsMore').addEventListener('click', function () { S.cards.max += CARDS_STEP; renderCards(); });
+// 選んだ方の予定と、利用者の一覧を切り替える
+function renderCareTabs() {
+  var u = S.userId && userById(S.userId);
+  if (!u) S.view = '';
+  var isList = S.view === 'list';
+  $('careTabs').hidden = !u;
+  if (u) $('careTabPlan').textContent = u['氏名'] + '様の予定';
+  [['careTabPlan', !isList], ['careTabList', isList]].forEach(function (x) { $(x[0]).classList.toggle('on', x[1]); $(x[0]).setAttribute('aria-selected', String(x[1])); });
+  $('care').classList.toggle('list', isList);
+}
+function setCareView(view) { S.view = view; if (S.cell) closeCell(); renderCareTabs(); renderCards(); }
+function openUserList() {
+  setCareView('list');
+  var top = $('careTabs').getBoundingClientRect().top + window.scrollY - document.querySelector('header').offsetHeight - 12;
+  window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+}
+$('careTabPlan').addEventListener('click', function () { setCareView(''); });
+$('careTabList').addEventListener('click', function () { setCareView('list'); });
+
+// ---------- 人の取り違え（版32）：AIが「人が違う」と知らせたら、選び直して同じ内容を読み取り直す ----------
+function isWrongPerson() { return hasPlan() && !!(S.result.plan.wrongPerson && S.result.plan.wrongPerson.isWrong); }
+// 話した内容に名前が出てくる、ほかの方。直しの言葉に名前があれば、そちらを先に見る
+function rightPersonHits() {
+  var texts = S.said.map(function (x) { return x.text; }).concat([S.result.plan.transcription || '']);
+  for (var i = texts.length - 1; i >= 0; i--) {
+    var hits = findUsersInText(texts[i]).filter(function (h) { return h.user['利用者ID'] !== S.userId && !isEnded(h.user); });
+    if (hits.length) return hits.map(function (h) { return h.user; });
+  }
+  return [];
+}
+// 話した内容を欄に戻し、AIの答えを空にする（人は替えない）
+function takeBackSaid() {
+  var said = S.said.map(function (x) { return x.text; }).filter(Boolean).join(' ');
+  if (said) $('inputText').value = said;
+  S.said = []; S.result = null; S.draftId = ''; $('planCard').hidden = true; $('planBody').innerHTML = '';
+}
+// 今選んでいる方で確かだと伝えて、同じ内容をもう一度読み取る
+function rereadSure() {
+  S.sure = S.userId;
+  renderSaid(); updateMainLabels(); toTarget();
+  return readFirst();
+}
+function renderWrongPerson(body, p) {
+  var u = userById(S.userId), hits = rightPersonHits();
+  var ch = el('div', { class: 'choices' });
+  hits.slice(0, 4).forEach(function (h) {
+    ch.appendChild(el('button', { type: 'button', text: h['氏名'] + '様（' + h['フロア'] + '・' + h['利用区分'] + '）に選び直して、もう一度読み取る', onclick: function () { chooseUser(h['利用者ID']); } }));
+  });
+  ch.appendChild(el('button', { type: 'button', text: (hits.length ? 'ほかの方を' : '正しい方を') + '一覧から選ぶ', onclick: openUserList }));
+  ch.appendChild(el('button', { type: 'button', text: u['氏名'] + '様のままでよい', onclick: function () { takeBackSaid(); rereadSure(); } }));
+  body.appendChild(el('div', { class: 'wrong' }, [
+    el('h3', { text: '⚠ 対象の方が違うようです' }),
+    el('div', { class: 'explain', text: p.wrongPerson.reason || p.explanation }),
+    el('div', { class: 'now' }, ['今の対象：', el('b', { text: u['氏名'] + '様' }), '（まだ何も登録していません）']),
+    ch,
+    el('p', { class: 'sub', text: '選び直すと、話した内容をそのまま使って読み取り直します。話し直す必要はありません。' + (hits.length > 1 ? '何人分かの変更のときは、お一人ずつ送ってください。' : '') })
+  ]));
+}
 function renderTarget() {
+  renderCareTabs();
   var u = S.userId && userById(S.userId);
   var n = $('targetName');
   n.className = u ? '' : 'none';
@@ -1600,7 +1701,7 @@ function hasPlan() { return !!(S.result && S.result.plan.userId === S.userId); }
 function isPending() {
   if (!hasPlan()) return false;
   var p = S.result.plan;
-  return !!((p.question && p.question.text) || (p.unknownTerms || []).length);
+  return !!(isWrongPerson() || (p.question && p.question.text) || (p.unknownTerms || []).length);
 }
 function aiFinal() { return hasPlan() && !isPending() && !!S.result.preview; }
 function aiOps() { return aiFinal() ? S.result.plan.operations : []; }
@@ -1825,7 +1926,7 @@ function renderRecent() {
   var other = known.filter(function (d) { return shown.indexOf(d) < 0; })
     .filter(function (d) { return S.data.meals.some(function (m) { return isChanged(d, m); }); });
   if (other.length) box.appendChild(el('div', { class: 'small', text: '◀ ▶ の先のページにも変わる所があります（' + other.slice(0, 5).map(md).join('・') + (other.length > 5 ? ' ほか' + (other.length - 5) + '日' : '') + '）' }));
-  if (isPending()) box.appendChild(el('div', { class: 'small', text: 'AIの質問に答えると、AIの変更がこの表に色で入ります。' }));
+  if (isPending() && !isWrongPerson()) box.appendChild(el('div', { class: 'small', text: 'AIの質問に答えると、AIの変更がこの表に色で入ります。' }));
   var sum = editsSummary();
   if (sum) box.appendChild(el('div', { class: 'small', text: '手で直した所（点線）：' + sum }));
   var waiting = S.data.requests.filter(function (r) { return r['利用者ID'] === u['利用者ID'] && r['状態'] === '受付'; });
@@ -1840,7 +1941,8 @@ function updateSend() {
   if (!u) { updateFlow(); return; }
   var ops = aiOps().concat(manualOps());
   var why = '';
-  if (isPending()) why = 'AIの質問に答えてから送れます';
+  if (isWrongPerson()) why = '対象の方を確かめてから送れます';
+  else if (isPending()) why = 'AIの質問に答えてから送れます';
   else if (aiOps().length && S.result.check.errors.length) why = 'AIの読み取りに直すところがあります';
   else if (!ops.length) why = '表のマスを押すか、AIに読み取ってもらうと送れます';
   if (!btn.classList.contains('busy')) btn.textContent = 'はい、' + u['氏名'] + '様の変更を厨房へ送る';
@@ -1897,7 +1999,7 @@ function resetWork() {
   $('inputText').value = '';
   S.image = null; S.inputMethod = '文'; $('photoPrev').hidden = true;
   S.result = null; S.draftId = ''; $('planCard').hidden = true; $('planBody').innerHTML = '';
-  S.userId = ''; S.recentOffset = 0; S.picker.lastText = '';
+  S.userId = ''; S.recentOffset = 0; S.picker.lastText = ''; S.sure = '';
   S.edits = {}; S.said = []; $('memoText').value = '';
   if (S.cell) closeCell();
   showError('careError', '');
@@ -1981,18 +2083,25 @@ $('interpretBtn').addEventListener('click', function () {
       if (!ok) return;
       S.said.push({ kind: '直し', text: text });
       $('inputText').value = ''; renderSaid(); renderMasked();
+      if (isWrongPerson()) renderPlan();
     });
     return;
   }
-  if (!text && !S.image) { showError('careError', '話すか、写真を入れるか、文字を入れてください'); return; }
+  readFirst();
+});
+// 上の欄の文（と写真）を、最初の連絡としてAIに読み取ってもらう
+function readFirst() {
+  var text = $('inputText').value.trim();
+  if (!text && !S.image) { showError('careError', '話すか、写真を入れるか、文字を入れてください'); return Promise.resolve(); }
   S.draftId = newDraftId();
-  callInterpret({ text: text }, false).then(function (ok) {
+  return callInterpret({ text: text }, false).then(function (ok) {
     if (!ok) return;
     // 伝えた文は上に小さく残し、欄は空にする（続けて話すと「直し」になる）
     S.said = [{ kind: '最初', text: text }];
     $('inputText').value = ''; renderSaid(); renderMasked();
+    if (isWrongPerson()) renderPlan();   // 話した内容から、正しい方の候補を出す
   });
-});
+}
 
 // 読み直し中の帯が、上に固定した見出しに隠れないよう、見出しの高さを覚えておく
 function setHeadHeight() {
@@ -2021,7 +2130,7 @@ function unmarkBusy(btn) {
 // AIに渡す元の文は、最初に伝えた文（一度読み取った後は、上の欄の文は「直し」として別に送る）
 function callInterpret(extra, isCorrection) {
   var payload = Object.assign({
-    userId: S.userId, draftId: S.draftId, inputMethod: S.inputMethod,
+    userId: S.userId, personConfirmed: !!S.userId && S.sure === S.userId, draftId: S.draftId, inputMethod: S.inputMethod,
     text: S.said.length ? S.said[0].text : $('inputText').value.trim(), image: S.image
   }, extra);
   if (isCorrection && S.result) payload.previousPlan = { masked: S.result.masked };
@@ -2068,7 +2177,11 @@ function opText(op) {
 function renderPlan() {
   var r = S.result; var p = r.plan; var body = $('planBody'); body.innerHTML = '';
   $('planCard').hidden = false;
+  if (S.view) setCareView('');   // 一覧を見ていたら、読み取りの結果に戻す
   var u = userById(p.userId);
+  var wrong = isWrongPerson();
+  if (wrong) renderWrongPerson(body, p);
+  else {
   // 読み取った内容を先に、そのすぐ下にだれの変更かを大きく出す（内容を読んでから、人を取り違えていないか確かめられるように）
   var who = u ? u['氏名'] + '様' : '（利用者が分かりません）';
   body.appendChild(el('div', { class: 'explain', text: p.explanation }));
@@ -2129,6 +2242,7 @@ function renderPlan() {
     ]);
     body.appendChild(box);
   });
+  }
   if (!isPending()) body.appendChild(el('p', { class: 'sub', text: 'AIの変更は、下の予定表に色で入れました。マスを押すと手で直せます。' }));
 
   if (p.transcription) body.appendChild(el('details', {}, [el('summary', { text: '写真から読み取った文' }), el('pre', { text: p.transcription })]));
@@ -2138,7 +2252,7 @@ function renderPlan() {
 
   renderRecent(); updateMainLabels();
   // 読み取った内容と対象の利用者名が、上の見出しのすぐ下に来るように送る
-  var top = body.querySelector('.explain').getBoundingClientRect().top + window.scrollY - (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--head-h')) || 0) - 12;
+  var top = (body.querySelector('.wrong') || body.querySelector('.explain')).getBoundingClientRect().top + window.scrollY - (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--head-h')) || 0) - 12;
   window.scrollTo({ top: top, behavior: 'smooth' });
 }
 
