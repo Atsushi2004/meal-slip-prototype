@@ -850,6 +850,27 @@ function newDraftId() { return (window.crypto && crypto.randomUUID) ? crypto.ran
 function wd(dateStr) { return '日月火水木金土'.charAt(new Date(dateStr + 'T00:00:00+09:00').getDay()); }
 function md(dateStr) { var p = dateStr.split('-'); return Number(p[1]) + '/' + Number(p[2]); }
 function userById(id) { return ((S.all && S.all.users) || []).find(function (u) { return u['利用者ID'] === id; }); }
+// 名前の検索の欄：1文字ごとには探さず、入力が落ち着いてから（0.5秒）探す。変換中は確定まで待つ。Enter ですぐ探す
+var SEARCH_WAIT = 500;
+function searchBox(input, run) {
+  var timer = null, typing = false, last = input.value;
+  var go = function () { clearTimeout(timer); if (input.value === last) return; last = input.value; run(); };
+  var later = function () { clearTimeout(timer); if (!typing) timer = setTimeout(go, SEARCH_WAIT); };
+  input.addEventListener('focus', function () { last = input.value; });   // 画面の側で欄を空にした後も、正しく比べる
+  input.addEventListener('compositionstart', function () { typing = true; clearTimeout(timer); });
+  input.addEventListener('compositionend', function () { typing = false; later(); });
+  input.addEventListener('input', later);
+  input.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.isComposing && !typing) { e.preventDefault(); go(); } });
+}
+// 一覧を描き直しても、画面の位置を動かさない。短くなって位置を保てないときは、一覧の下に余白を足す
+function keepScroll(list, draw) {
+  var y = window.scrollY, root = document.documentElement;
+  list.style.minHeight = '';
+  draw();
+  var lack = y + root.clientHeight - root.scrollHeight;
+  if (lack > 0) list.style.minHeight = Math.ceil(list.offsetHeight + lack) + 'px';
+  if (window.scrollY !== y) window.scrollTo(0, y);
+}
 function showError(boxId, msg) { var b = $(boxId); b.innerHTML = ''; if (msg) b.appendChild(el('div', { class: 'err', text: msg })); }
 
 // GAS を呼ぶ。text/plain で送り、ブラウザの事前の問い合わせを起こさない
@@ -1296,7 +1317,8 @@ function userCard(u, st) {
     el('span', { class: 'uc-foot' }, [el('span', { text: foot }), el('span', { class: 'uc-go', text: '変更・休止' })])
   ]);
 }
-function renderCards() {
+function renderCards() { keepScroll($('cardsList'), drawCards); }
+function drawCards() {
   var card = $('cardsCard');
   card.hidden = !!S.userId;   // 人を選んだら出さない（選んだ後の流れは、これまでと同じ）
   if (!S.data || S.userId) return;
@@ -1323,13 +1345,17 @@ function renderCards() {
     return !q || u['氏名'].replace(/[\s　]+/g, '').indexOf(q) >= 0 || toHiragana(u['読み'].replace(/[\s　]+/g, '')).indexOf(qh) >= 0;
   }).sort(function (a, b) { return (isEnded(a) ? 1 : 0) - (isEnded(b) ? 1 : 0) || a['読み'].localeCompare(b['読み'], 'ja'); });
   $('cardsCount').textContent = list.length + ' 人（読みの順）' + (S.all.partial ? '／今日の予定を読み込んでいます…' : '');
-  var box = $('cardsList'); box.innerHTML = '';
+  // 出す方が前と同じなら、カードは作り直さない（ちらつき防止）
+  var box = $('cardsList'), sig = JSON.stringify([c.max, list.map(function (u) { return u['利用者ID']; })]);
+  if (c.all === S.all && c.sig === sig) return;
+  c.all = S.all; c.sig = sig;
+  box.innerHTML = '';
   list.slice(0, c.max).forEach(function (u) { box.appendChild(userCard(u, state[u['利用者ID']])); });
   if (!list.length) box.appendChild(el('p', { class: 'sub', text: '当てはまる人がいません。' }));
   $('cardsMore').hidden = list.length <= c.max;
   $('cardsMore').textContent = 'もっと見る（残り ' + (list.length - c.max) + ' 人）';
 }
-$('cardsSearch').addEventListener('input', function () { if (S.cards) { S.cards.max = CARDS_STEP; renderCards(); } });
+searchBox($('cardsSearch'), function () { if (S.cards) { S.cards.max = CARDS_STEP; renderCards(); } });
 $('cardsMore').addEventListener('click', function () { S.cards.max += CARDS_STEP; renderCards(); });
 function renderTarget() {
   var u = S.userId && userById(S.userId);
@@ -1443,7 +1469,7 @@ $('pickManual').addEventListener('click', function () { $('pickerSearch').value 
 $('pickerShowAll').addEventListener('click', function () { $('pickerSearch').value = ''; openPicker('all'); });
 $('pickerClose').addEventListener('click', closePicker);
 $('pickerBack').addEventListener('click', closePicker);
-$('pickerSearch').addEventListener('input', renderPickerList);
+searchBox($('pickerSearch'), renderPickerList);
 document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && $('picker').classList.contains('on')) closePicker(); });
 
 // 入力が止まったら探して、必ずパネルを出す（文が前に出したときから変わっていれば。同じ文のままなら出し直さない）
@@ -2718,7 +2744,7 @@ function renderUserCat() {
   sel.value = names.indexOf(keep) >= 0 ? keep : '';
 }
 $('userCat').addEventListener('change', function () { renderUserList(); });
-$('userFilter').addEventListener('input', function () { renderUserList(); });
+searchBox($('userFilter'), function () { keepScroll($('admUsers'), function () { renderUserList(); }); });
 function renderUserList() {
   var q = $('userFilter').value.replace(/[\s　]+/g, ''), qh = toHiragana(q);
   var users = S.all.users.filter(function (u) {
