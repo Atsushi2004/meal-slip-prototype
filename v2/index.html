@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>食事箋の入力 第2版（プロトタイプ）</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@500;700;900&family=Noto+Sans+JP:wght@400;500;700;900&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@500;700;900&family=Noto+Sans+JP:wght@400;500;700;900&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 <style>
   /* 色・フォント・部品の見た目は、古田さんのひな形（食事変更の受付）に合わせています */
   :root {
@@ -70,6 +70,32 @@
   .temp-pw { font-family: ui-monospace, Consolas, monospace; font-size: 18px; font-weight: 700; letter-spacing: .05em; }
   /* ログインして状態を読み込むまでは、本体・タブ・拠点の欄を隠す */
   body:not(.ready) main, body:not(.ready) #tabs, body:not(.ready) #siteBox, body:not(.ready) #meName { visibility: hidden; }
+  /* 前にこの端末でログインした方には、話すボタンを読み込みを待たずに出す（early）。名簿が届いたら人を選べる（part）。予定まで届いたら全部（ready） */
+  body.early:not(.ready) main, body.part:not(.ready) main { visibility: visible; }
+  body.early:not(.ready):not(.part) #pickManual { opacity: .45; pointer-events: none; }
+  /* 利用者のカード（人を選ぶ前だけ出す） */
+  .uc-tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; }
+  .uc-tools input { flex: 1 1 220px; min-height: 44px; }
+  #cardsCard .floors { margin: 0 0 8px; }
+  .uc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: 12px; margin-top: 10px; }
+  .uc { display: flex; flex-direction: column; gap: 8px; text-align: left; border: 1.5px solid var(--line); border-radius: 20px; background: var(--surface); color: var(--ink); padding: 12px 14px; cursor: pointer; font: inherit; min-width: 0; }
+  .uc:hover { border-color: var(--accent); box-shadow: 0 2px 8px rgba(120,110,70,.14); }
+  .uc.wait { border-color: var(--warn); }
+  .uc.stop { background: var(--warn-bg); }
+  .uc.end { opacity: .65; }
+  .uc-top { display: flex; align-items: center; gap: 8px; justify-content: space-between; }
+  .uc-top b { font-size: 18px; font-weight: 900; }
+  .uc-st { flex: none; border-radius: 999px; padding: 2px 10px; font-size: 12px; font-weight: 700; border: 1.5px solid var(--line); color: var(--muted); }
+  .uc-st.wait, .uc-st.stop { background: var(--warn-bg); color: var(--warn); border-color: var(--warn); }
+  .uc-st.temp { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
+  .uc-st.done { background: var(--ok-bg); color: var(--ok); border-color: var(--ok); }
+  .uc-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 13px; color: var(--muted); }
+  .uc-food { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .uc-food span { display: block; border-radius: 14px; background: var(--mint); padding: 6px 12px; min-width: 0; }
+  .uc-food small { display: block; font-size: 12px; color: var(--muted); }
+  .uc-food b { font-size: 15px; }
+  .uc-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: auto; padding-top: 8px; border-top: 1px solid var(--line); font-size: 13px; }
+  .uc-go { flex: none; margin-left: auto; border-radius: 999px; background: var(--mint); border: 1.5px solid var(--mint-line); font-weight: 700; padding: 5px 14px; }
   /* 管理の表の中のボタンは小さく、横に並べる */
   #accList .btn, #admUsers .btn, #admStaff .btn { min-height: 32px; padding: 2px 10px; font-size: 13px; }
   #accList td .row, #admStaff td .row { flex-wrap: nowrap; }
@@ -441,6 +467,10 @@
 </style>
 </head>
 <body>
+<script>
+  // 前にこの端末でログインしていて、食事変更依頼を使う方なら、話すボタンを最初から出す（中身は後から届く）
+  try { if (localStorage.getItem('meal-slip-v2-token') && localStorage.getItem('meal-slip-v2-care') !== '0') document.body.classList.add('early'); } catch (e) { /* 保存を使えないブラウザでは、これまでどおり読み込みの後に出す */ }
+</script>
 <header>
   <div class="band"><b>第2版</b>（ログイン・拠点・役割）のプロトタイプです。データはすべて架空です。AIは間違うことがあります。<b>実名の入った紙は撮らないでください。</b>データは開いた人全員で共有しています。</div>
   <div class="bar">
@@ -493,6 +523,21 @@
       <div class="masked" id="maskedBox" hidden></div>
       <div class="loading" id="careLoading"><div class="spin"></div><span>AIが今の予定と照らして考えています…（10〜40秒ほど）</span></div>
       <div id="careError"></div>
+    </div>
+
+    <!-- 利用者のカード：人を選ぶ前だけ出す。押すと「人を手動で選ぶ」と同じ流れになる（大橋さんの案をもとに。2026-12-22 ご指示） -->
+    <div class="card" id="cardsCard">
+      <h2>利用者から選ぶ</h2>
+      <div id="cardsWait" class="small">利用者の一覧を読み込んでいます…（この間も話せます）</div>
+      <div id="cardsBody" hidden>
+        <div class="uc-tools"><input type="text" id="cardsSearch" placeholder="名前・読みで探す" aria-label="名前・読みで探す" autocomplete="off"></div>
+        <div class="floors" id="cardsFloors"></div>
+        <div class="floors" id="cardsCats"></div>
+        <div class="floors" id="cardsOnly"></div>
+        <div class="small" id="cardsCount"></div>
+        <div class="uc-grid" id="cardsList"></div>
+        <div class="row" style="margin-top:12px"><button class="btn sec" id="cardsMore" hidden>もっと見る</button></div>
+      </div>
     </div>
 
     <div class="card" id="planCard" hidden>
@@ -818,7 +863,7 @@ function api(action, payload) {
 var loginPw = '';   // ログインした直後のパスワード（初回の変更で「今のパスワード」に使う。保存はしない）
 function askLogin(msg) {
   closeModals();
-  document.body.classList.remove('ready');
+  document.body.classList.remove('ready', 'part', 'early');
   $('loginModal').classList.add('on');
   showError('loginError', msg || '');
   setTimeout(function () { ($('loginId').value ? $('loginPw') : $('loginId')).focus(); }, 50);
@@ -832,7 +877,7 @@ $('loginOk').addEventListener('click', function () {
     S.token = d.token; store('meal-slip-v2-token', d.token); store('meal-slip-v2-id', id);
     $('loginPw').value = ''; $('loginModal').classList.remove('on');
     if (d.mustChange) { loginPw = pw; askChange(true); return; }
-    return api('getState').then(applyState);
+    return loadAll();
   }).catch(function (err) { showError('loginError', err.message); })
     .then(function () { $('loginOk').disabled = false; unmarkBusy($('loginOk')); });
 });
@@ -858,7 +903,7 @@ $('chgOk').addEventListener('click', function () {
   $('chgOk').disabled = true;
   api('changePassword', { oldPassword: oldPw, newPassword: n1 }).then(function () {
     loginPw = ''; $('chgModal').classList.remove('on'); toast('パスワードを変えました');
-    return api('getState').then(applyState);
+    return loadAll();
   }).catch(function (err) { showError('chgError', err.message); })
     .then(function () { $('chgOk').disabled = false; });
 });
@@ -868,7 +913,28 @@ function start() {
   S.token = store('meal-slip-v2-token') || '';
   $('loginId').value = store('meal-slip-v2-id') || '';
   if (!S.token) { askLogin(); return; }
-  api('getState').then(applyState).catch(function (err) { if (!$('loginModal').classList.contains('on') && !$('chgModal').classList.contains('on')) toast(err.message); });
+  loadAll().catch(function (err) {
+    if ($('loginModal').classList.contains('on') || $('chgModal').classList.contains('on')) return;
+    toast(err.message);
+    $('cardsWait').innerHTML = '';   // 読み込めなかったら、画面に残して、もう一度読み込めるようにする
+    $('cardsWait').appendChild(el('div', { class: 'err' }, [el('span', { text: '読み込めませんでした：' + err.message + ' ' }), el('button', { class: 'btn sec', type: 'button', text: 'もう一度読み込む', onclick: function () { location.reload(); } })]));
+  });
+}
+// 初めの読み込み：名簿など（軽い）と、予定表まで全部（重い）を同時に頼む。名簿が先に届けば、カードと人選びを先に使えるようにする
+function loadAll() {
+  var done = false;
+  document.body.classList.toggle('early', store('meal-slip-v2-care') !== '0');
+  api('getStart').then(function (d) { if (!done && S.token) applyStart(d); })
+    .catch(function (err) { console.warn('名簿の先読みに失敗（全部の読み込みを待ちます）：' + err.message); });
+  return api('getState').then(function (d) { done = true; applyState(d); });
+}
+// 名簿だけの状態。食事変更依頼の画面だけを使えるようにする（厨房などのタブは、予定が届いてから出す）
+function applyStart(data) {
+  if (!data.me.scopes.care.length) return;   // 食事変更依頼を使わない方は、全部届くのを待つ
+  useState(data);
+  document.body.classList.add('part');
+  renderTarget(); renderRecent(); renderMasked(); updateFlow(); renderCards();
+  searchFromText(false);   // 待っている間に話した・書いた文から、名前を探す
 }
 
 // ---------- 拠点ごとに分ける ----------
@@ -957,20 +1023,26 @@ function sliceData(ids) {
 }
 function setGlossary(g) { S.all.glossary = g; S.data = sliceData([S.siteId]); S.kdata = kitchenData(); renderGlossary(); }
 
-function applyState(data) {
+function useState(data) {
   S.all = data;
   S.far = [];   // めくって取った先の日は、最新の予定で取り直す
-  document.body.classList.add('ready');
   var sc = data.me.scopes;
   var siteChoices = sc.care.length ? sc.care : sc.view;
   if (!S.siteId || siteChoices.indexOf(S.siteId) < 0) S.siteId = siteChoices[0] || '';
+  S.data = sliceData([S.siteId]);
+  store('meal-slip-v2-care', sc.care.length ? '1' : '0');
+}
+function applyState(data) {
+  var first = !S.all;
+  useState(data);
+  document.body.classList.add('ready');
   if (S.kFilter && kitchenViewSites().indexOf(S.kFilter) < 0) S.kFilter = '';
   if (S.kCat === undefined) S.kCat = defaultCat(kitchenViewSites());   // 初めだけ担当の区分。後は選んだまま
   if (S.kCat && catNamesOf(kitchenSites()).indexOf(S.kCat) < 0) S.kCat = '';
-  S.data = sliceData([S.siteId]);
   S.kdata = kitchenData();
   renderHeader();
-  renderTarget(); renderRecent(); renderMasked(); renderKitchen(); renderGlossary(); updateFlow();
+  renderTarget(); renderRecent(); renderMasked(); renderKitchen(); renderGlossary(); updateFlow(); renderCards();
+  if (first) searchFromText(false);
   $('aiInfo').textContent = '呼び出し口：' + data.provider + '／モデル：' + data.model;
   renderCountScope();
   if (S.page === 'admin') renderAdminStatic();
@@ -1012,7 +1084,8 @@ $('siteSel').addEventListener('change', function () {
   resetWork();
   S.siteId = $('siteSel').value;
   S.data = sliceData([S.siteId]);
-  renderTarget(); renderRecent(); renderMasked(); renderGlossary(); updateFlow();
+  S.cards = null; $('cardsSearch').value = '';
+  renderTarget(); renderRecent(); renderMasked(); renderGlossary(); updateFlow(); renderCards();
   toast(siteName(S.siteId) + ' に切り替えました');
 });
 $('kSite').addEventListener('change', function () {
@@ -1172,9 +1245,81 @@ function chooseUser(id) {
   }
   if (S.cell) closeCell();
   S.userId = id; S.recentOffset = 0;
-  closePicker(); renderTarget(); renderSaid(); renderRecent(); renderMasked(); updateMainLabels();
+  closePicker(); renderTarget(); renderSaid(); renderRecent(); renderMasked(); updateMainLabels(); renderCards();
   showError('careError', '');
 }
+// ---------- 利用者のカード（版31。大橋さんの案をもとに） ----------
+var CARDS_STEP = 24;   // 一度に出す枚数。人数が多くても画面が重くならないように
+// 今日の様子を1つの札にする。予定が届くまでは、依頼と設定から分かることだけを出す
+function cardState(u) {
+  if (isEnded(u)) return { k: 'end', t: '利用終了' };
+  var mine = S.data.requests.filter(function (r) { return r['利用者ID'] === u['利用者ID'] && r['拠点ID'] === u['拠点ID']; });
+  if (mine.some(function (r) { return r['状態'] === '受付'; })) return { k: 'wait', t: '厨房確認待ち' };
+  var rows = S.data.schedule.filter(function (r) { return r['利用者ID'] === u['利用者ID'] && r['拠点ID'] === u['拠点ID'] && r['日付'] === S.all.today; });
+  if (rows.length) {
+    var usual = /の無い日$|^いつもは無い食事$|^利用開始前$|^利用終了$/;
+    var stop = rows.filter(function (r) { return r['食べる'] !== 'はい' && r['理由'] && !usual.test(r['理由']); });
+    var eats = rows.filter(function (r) { return r['食べる'] === 'はい'; });
+    if (stop.length) return { k: 'stop', t: eats.length ? '今日は' + stop.map(function (r) { return r['食事']; }).join('・') + 'を休止' : '休止中', why: stop[0]['理由'] };
+    if (!eats.length) return { k: 'none', t: '今日は食事なし' };
+    // その日だけの変更：最後に依頼で変わった行のうち、いつもの設定と違うもの
+    var per = u['食事ごとの設定'] ? JSON.parse(u['食事ごとの設定']) : {};
+    var temp = eats.some(function (r) { return r[NOTE] || (r['最後に変えた依頼番号'] && ITEMS().some(function (k) { return r[k] !== (per[k] && per[k][r['食事']] != null ? per[k][r['食事']] : u[k]); })); });
+    if (temp) return { k: 'temp', t: '今日だけの変更あり' };
+  }
+  if (mine.some(function (r) { return r['状態'] === '反映済み' && String(r['厨房が確認した日時']).slice(0, 10) === S.all.today; })) return { k: 'done', t: '厨房確認済み' };
+  return { k: 'none', t: '変更なし' };
+}
+function userCard(u, st) {
+  var food = function (k) { var q = u[k + 'の量']; return el('span', {}, [el('small', { text: k }), el('b', { text: u[k] + (q && q !== '普通' ? '・' + q : '') })]); };
+  var foot = st.why ? '理由：' + st.why : (comingOf(u).length ? 'これから変わる設定あり' : (u['とろみ'] && u['とろみ'] !== 'なし' ? 'とろみ：' + u['とろみ'] : ''));
+  return el('button', { type: 'button', class: 'uc ' + st.k, 'data-user': u['利用者ID'], onclick: function () {
+    chooseUser(u['利用者ID']);
+    // カードが消えて画面の位置がずれるので、選んだ方の名前が見える所へ送る
+    var top = $('targetBox').getBoundingClientRect().top + window.scrollY - document.querySelector('header').offsetHeight - 12;
+    if (window.scrollY > top) window.scrollTo({ top: Math.max(0, top) });
+  } }, [
+    el('span', { class: 'uc-top' }, [el('b', { text: u['氏名'] + ' 様' }), el('span', { class: 'uc-st ' + st.k, text: st.t })]),
+    el('span', { class: 'uc-meta' }, [el('span', { text: u['フロア'] + '・' + u['利用区分'] })].concat(rfOf(u).length ? rfOf(u).map(rfChip) : [el('span', { text: '禁止食なし' })])),
+    el('span', { class: 'uc-food' }, [food('主食'), food('主菜')]),
+    el('span', { class: 'uc-foot' }, [el('span', { text: foot }), el('span', { class: 'uc-go', text: '変更・休止' })])
+  ]);
+}
+function renderCards() {
+  var card = $('cardsCard');
+  card.hidden = !!S.userId;   // 人を選んだら出さない（選んだ後の流れは、これまでと同じ）
+  if (!S.data || S.userId) return;
+  $('cardsWait').hidden = true; $('cardsBody').hidden = false;
+  if (!S.cards) S.cards = { floor: '', cat: defaultCat([S.siteId]), only: '', max: CARDS_STEP };
+  var c = S.cards, users = S.data.users;
+  var chips = function (box, items, cur, set) {
+    box.innerHTML = ''; box.hidden = items.length < 2;
+    items.forEach(function (x) { box.appendChild(el('button', { type: 'button', class: x[0] === cur ? 'on' : '', text: x[1], onclick: function () { set(x[0]); c.max = CARDS_STEP; renderCards(); } })); });
+  };
+  var state = {}; users.forEach(function (u) { state[u['利用者ID']] = cardState(u); });
+  var floors = uniq(users.map(function (u) { return u['フロア']; })).sort(), cats = siteCats(S.siteId).map(function (x) { return x.name; });
+  if (c.cat && cats.indexOf(c.cat) < 0) c.cat = '';
+  chips($('cardsFloors'), floors.length > 1 ? [['', 'すべてのフロア']].concat(floors.map(function (f) { return [f, f]; })) : [], c.floor, function (v) { c.floor = v; });
+  chips($('cardsCats'), cats.length > 1 ? [['', 'すべての区分']].concat(cats.map(function (f) { return [f, f]; })) : [], c.cat, function (v) { c.cat = v; });
+  var waits = users.filter(function (u) { return state[u['利用者ID']].k === 'wait'; }).length;
+  chips($('cardsOnly'), [['', 'すべての方'], ['rf', '禁止食がある方'], ['wait', '厨房確認待ち（' + waits + '）']], c.only, function (v) { c.only = v; });
+  var q = $('cardsSearch').value.replace(/[\s　]+/g, ''), qh = toHiragana(q);
+  var list = users.filter(function (u) {
+    if (c.floor && u['フロア'] !== c.floor) return false;
+    if (c.cat && u['利用区分'] !== c.cat) return false;
+    if (c.only === 'rf' && !rfOf(u).length) return false;
+    if (c.only === 'wait' && state[u['利用者ID']].k !== 'wait') return false;
+    return !q || u['氏名'].replace(/[\s　]+/g, '').indexOf(q) >= 0 || toHiragana(u['読み'].replace(/[\s　]+/g, '')).indexOf(qh) >= 0;
+  }).sort(function (a, b) { return (isEnded(a) ? 1 : 0) - (isEnded(b) ? 1 : 0) || a['読み'].localeCompare(b['読み'], 'ja'); });
+  $('cardsCount').textContent = list.length + ' 人（読みの順）' + (S.all.partial ? '／今日の予定を読み込んでいます…' : '');
+  var box = $('cardsList'); box.innerHTML = '';
+  list.slice(0, c.max).forEach(function (u) { box.appendChild(userCard(u, state[u['利用者ID']])); });
+  if (!list.length) box.appendChild(el('p', { class: 'sub', text: '当てはまる人がいません。' }));
+  $('cardsMore').hidden = list.length <= c.max;
+  $('cardsMore').textContent = 'もっと見る（残り ' + (list.length - c.max) + ' 人）';
+}
+$('cardsSearch').addEventListener('input', function () { if (S.cards) { S.cards.max = CARDS_STEP; renderCards(); } });
+$('cardsMore').addEventListener('click', function () { S.cards.max += CARDS_STEP; renderCards(); });
 function renderTarget() {
   var u = S.userId && userById(S.userId);
   var n = $('targetName');
@@ -1719,7 +1864,7 @@ function resetWork() {
   S.edits = {}; S.said = []; $('memoText').value = '';
   if (S.cell) closeCell();
   showError('careError', '');
-  closePicker(); renderTarget(); renderSaid(); renderRecent(); renderMasked(); updateMainLabels();
+  closePicker(); renderTarget(); renderSaid(); renderRecent(); renderMasked(); updateMainLabels(); renderCards();
 }
 
 // 声（ブラウザ標準の音声認識）
@@ -1790,6 +1935,7 @@ $('photoClear').addEventListener('click', function () { S.image = null; $('photo
 // AIに読み取ってもらう ／ AIに直してもらう（同じボタン。一度読み取った後は、上の欄の文を「直し」として送る）
 $('interpretBtn').addEventListener('click', function () {
   showError('careError', '');
+  if (!S.data) { showError('careError', '利用者の一覧を読み込んでいます。届いたら、話した内容から対象の方を探します'); return; }
   if (!S.userId) { showError('careError', '対象の利用者を選んでください'); searchFromText(true); if (!$('picker').classList.contains('on')) openPicker('all'); return; }
   var text = $('inputText').value.trim();
   if (hasPlan()) {
@@ -2855,6 +3001,7 @@ $('auditLoad').addEventListener('click', function () {
   }).catch(function (err) { toast(err.message); });
 });
 
+updateFlow();   // 名簿が届く前から、次に押すボタン（話す）だけを目立たせる
 start();
 
 // ===== 押したときの飾りの動き（2026-12-20）。動きを減らす設定の端末では出しません =====
