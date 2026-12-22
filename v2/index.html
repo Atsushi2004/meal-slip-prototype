@@ -936,7 +936,8 @@ function canSiteAdmin(siteId) { return scopes().siteAdmin.indexOf(siteId) >= 0; 
 function kitchenSites() { return S.kFilter ? [S.kFilter] : kitchenViewSites(); }
 // 厨房の画面のデータ：拠点で絞ったうえで、区分を選んでいればその区分の方だけ（ほかの食数は区分に属さないので入れない）
 function kitchenData() {
-  var d = sliceData(kitchenSites());
+  // 厨房の表は、これまでどおり今日から2週間（依頼の画面の表だけ、先までめくれる）
+  var d = Object.assign(sliceData(kitchenSites()), { days: S.all.kitchenDays || S.all.days });
   if (!S.kCat) return d;
   var key = function (r) { return r['拠点ID'] + '#' + r['利用者ID']; };
   var users = d.users.filter(function (u) { return u['利用区分'] === S.kCat; });
@@ -958,6 +959,7 @@ function setGlossary(g) { S.all.glossary = g; S.data = sliceData([S.siteId]); S.
 
 function applyState(data) {
   S.all = data;
+  S.far = [];   // めくって取った先の日は、最新の予定で取り直す
   document.body.classList.add('ready');
   var sc = data.me.scopes;
   var siteChoices = sc.care.length ? sc.care : sc.view;
@@ -1375,6 +1377,38 @@ function renderMasked() {
 // 手で直したマスは、AIの変更より優先する（AIに読み直してもらっても残る）
 var RECENT_DAYS = 10;   // 1ページに出す日数（◀ ▶ でめくる）
 S.recentOffset = 0;
+S.far = [];             // めくったときに取った、先の日の予定の行（最初に届く日数より先）
+S.loadingFar = {};      // 取りにいっている所（同じ所を二重に取らない）
+S.farError = '';
+function addDate(d, n) { return new Date(Date.parse(d + 'T00:00:00Z') + n * 86400000).toISOString().slice(0, 10); }
+function pageDates(offset) { var out = []; for (var i = 0; i < RECENT_DAYS; i++) out.push(addDate(S.all.today, offset + i)); return out; }
+// まだ届いていない日。変更案を見ている間は、変更の後の行も要る
+function lackDates(dates) {
+  var b = beforeRows(), a = baseRows();
+  return dates.filter(function (d) { return !b.some(function (x) { return x['日付'] === d; }) || !a.some(function (x) { return x['日付'] === d; }); });
+}
+// ページの分の予定を取りにいく。取っている間に、人・変更案・最新の予定が変わったら、届いた分は使わない
+function loadPage(offset) {
+  var lack = lackDates(pageDates(offset));
+  if (!lack.length) return Promise.resolve(true);
+  var ai = aiFinal(), result = S.result, uid = S.userId, sid = S.siteId, all = S.all;
+  var n = Math.round((Date.parse(lack[lack.length - 1]) - Date.parse(lack[0])) / 86400000) + 1;
+  var key = [sid, uid, lack[0], n].join('#'), run = S.loadingFar[key];
+  if (run && run.result === result && run.all === all) return run.promise;
+  run = S.loadingFar[key] = { result: result, all: all };
+  run.promise = api('getSchedule', { siteId: sid, userId: uid, from: lack[0], count: n, operations: ai ? aiOps() : [] }).then(function (d) {
+    if (S.userId !== uid || S.siteId !== sid || S.result !== result || S.all !== all) return false;
+    var add = function (rows, more) { return rows.concat(more.filter(function (x) { return !findRow(rows, x['日付'], x['食事']); })); };
+    if (ai) { result.preview.before = add(result.preview.before, d.before); result.preview.after = add(result.preview.after, d.after); }
+    else S.far = add(S.far, d.before.filter(function (x) { return !findRow(currentRows(), x['日付'], x['食事']); }));
+    var still = lackDates(lack);
+    if (still.length) throw new Error('予定が足りません（' + still.map(md).join('・') + '）');
+    return true;
+  });
+  var done = function () { if (S.loadingFar[key] === run) delete S.loadingFar[key]; };
+  run.promise.then(done, done);
+  return run.promise;
+}
 S.edits = {};           // 手で直したマス：'日付#食事' → { eat: 'はい'／'いいえ'（変えたときだけ）, items: { 項目: 値 } }
 S.said = [];            // AIに伝えた文：{ kind: '最初'|'直し'|'答え', text }
 // 締め切りは拠点ごと（今の拠点の設定。siteDeadlines）
@@ -1388,7 +1422,7 @@ function isPending() {
 }
 function aiFinal() { return hasPlan() && !isPending() && !!S.result.preview; }
 function aiOps() { return aiFinal() ? S.result.plan.operations : []; }
-function currentRows() { return S.data.schedule.filter(function (x) { return x['利用者ID'] === S.userId; }); }
+function currentRows() { return S.data.schedule.concat(S.far).filter(function (x) { return x['利用者ID'] === S.userId && x['拠点ID'] === S.siteId; }); }
 function beforeRows() { return aiFinal() ? S.result.preview.before : currentRows(); }
 function baseRows() { return aiFinal() ? S.result.preview.after : currentRows(); }
 function findRow(rows, d, m) { return rows.find(function (x) { return x['日付'] === d && x['食事'] === m; }); }
@@ -1443,6 +1477,7 @@ function manualOps() {
 // 手で直した分を、元の行（AIの変更の後）と比べて整える。同じに戻した項目は消し、何も残らなければマスごと消す
 function setEdit(k, change) {
   var p = k.split('#'), base = findRow(baseRows(), p[0], p[1]);
+  if (!base) { toast('予定を読み込んでいます。少し待ってから、もう一度押してください'); return; }
   var e = S.edits[k] || { items: {} };
   e.items = e.items || {};
   if ('eat' in change) { if (change.eat === base['食べる']) delete e.eat; else e.eat = change.eat; }
@@ -1520,14 +1555,21 @@ function afterCellChange(d, m) {
   renderCell(); renderRecent();
 }
 function moveCell(step) {
-  var days = S.data.days, meals = S.data.meals, p = S.cell.split('#');
-  var i = days.indexOf(p[0]) * meals.length + meals.indexOf(p[1]) + step;
-  if (i < 0 || i >= days.length * meals.length) return;
-  var d = days[Math.floor(i / meals.length)];
+  var meals = S.data.meals, p = S.cell.split('#');
+  var i = Math.round((Date.parse(p[0]) - Date.parse(S.all.today)) / 86400000) * meals.length + meals.indexOf(p[1]) + step;
+  if (i < 0) return;
+  var n = Math.floor(i / meals.length), d = addDate(S.all.today, n);
   // 表のページも合わせてめくる
-  var page = Math.floor(days.indexOf(d) / RECENT_DAYS) * RECENT_DAYS;
+  var page = Math.floor(n / RECENT_DAYS) * RECENT_DAYS;
   if (page !== S.recentOffset) S.recentOffset = page;
-  S.cell = d + '#' + meals[i % meals.length]; renderCell(); renderRecent();
+  var to = d + '#' + meals[i % meals.length];
+  if (lackDates([d]).length) {   // まだ届いていない日：表をめくって読み込み、届いたらその食事を開く
+    closeCell();
+    loadPage(page).then(function (used) { if (used && S.recentOffset === page && !S.cell) openCell(to); })
+      .catch(function (err) { toast('予定を読み込めませんでした：' + err.message); });
+    return;
+  }
+  S.cell = to; renderCell(); renderRecent();
 }
 $('cpYes').addEventListener('click', function () { var p = S.cell.split('#'); setEdit(S.cell, { eat: 'はい' }); afterCellChange(p[0], p[1]); });
 $('cpNo').addEventListener('click', function () { var p = S.cell.split('#'); setEdit(S.cell, { eat: 'いいえ' }); afterCellChange(p[0], p[1]); });
@@ -1541,17 +1583,24 @@ function renderRecent() {
   var u = S.userId && userById(S.userId);
   if (!u) { card.hidden = true; return; }
   box.innerHTML = '';
-  var days = S.data.days;
-  var maxOffset = Math.max(0, Math.floor((days.length - 1) / RECENT_DAYS) * RECENT_DAYS);
-  S.recentOffset = Math.min(Math.max(0, S.recentOffset), maxOffset);
-  var shown = days.slice(S.recentOffset, S.recentOffset + RECENT_DAYS);
-  var prev = el('button', { class: 'pager', text: '◀', title: '前の' + RECENT_DAYS + '日', onclick: function () { S.recentOffset -= RECENT_DAYS; renderRecent(); } });
-  var next = el('button', { class: 'pager', text: '▶', title: '次の' + RECENT_DAYS + '日', onclick: function () { S.recentOffset += RECENT_DAYS; renderRecent(); } });
+  S.recentOffset = Math.max(0, S.recentOffset);
+  var shown = pageDates(S.recentOffset), offset = S.recentOffset;
+  // めくった先が届いていなければ取りにいく。届いていれば、次のページを先に取っておく（▶ ですぐ出るように）
+  var lack = lackDates(shown), loading = lack.length > 0;
+  if (loading && !S.farError) {
+    loadPage(offset).then(function (used) { if (used && S.userId) renderRecent(); })
+      .catch(function (err) { S.farError = err.message; if (S.userId) renderRecent(); });
+  } else if (!loading) {
+    S.farError = '';
+    // 先読みの失敗は、めくったときにもう一度取りにいき、そのときに知らせる
+    if (offset > 0) loadPage(offset + RECENT_DAYS).catch(function (err) { console.warn('次のページの先読みに失敗：' + err.message); });
+  }
+  var prev = el('button', { class: 'pager', text: '◀', title: '前の' + RECENT_DAYS + '日', onclick: function () { S.recentOffset -= RECENT_DAYS; S.farError = ''; renderRecent(); } });
+  var next = el('button', { class: 'pager', text: '▶', title: '次の' + RECENT_DAYS + '日', onclick: function () { S.recentOffset += RECENT_DAYS; S.farError = ''; renderRecent(); } });
   prev.disabled = S.recentOffset <= 0;
-  next.disabled = S.recentOffset >= maxOffset;
   box.appendChild(el('div', { class: 'head row' }, [
     el('span', { text: u['氏名'] + '様の予定' }), el('span', { class: 'spacer' }),
-    prev, el('span', { class: 'range', text: md(shown[0]) + '〜' + md(shown[shown.length - 1]) }), next
+    prev, el('span', { class: 'range', text: (shown[0].slice(0, 4) !== S.all.today.slice(0, 4) ? shown[0].slice(0, 4) + '年 ' : '') + md(shown[0]) + '〜' + md(shown[shown.length - 1]) }), next
   ]));
   box.appendChild(itemsChips(u, null, [['とろみ', u['とろみ']]]));
   box.lastChild.appendChild(el('span', { class: 'it info' }, [el('small', { text: '区分' }), el('b', { text: u['利用区分'] })]));
@@ -1569,7 +1618,7 @@ function renderRecent() {
     S.data.meals.forEach(function (m) {
       var k = d + '#' + m;
       var a = finalRow(d, m), b = findRow(before, d, m);
-      if (!a) { tr.appendChild(el('td', { class: 'no', text: '―' })); return; }
+      if (!a) { tr.appendChild(el('td', { class: 'no', text: loading && !S.farError ? '…' : '―' })); return; }
       var eat = a['食べる'] === 'はい';
       var cls = [isChanged(d, m) ? 'chg' : (eat ? '' : 'no'), 'tap'];
       if (k in S.edits) cls.push('edited');
@@ -1586,10 +1635,14 @@ function renderRecent() {
     tbl.appendChild(tr);
   });
   box.appendChild(el('div', { class: 'tbl-wrap' }, [tbl]));
+  if (loading && !S.farError) box.appendChild(el('div', { class: 'small', text: '予定を読み込んでいます…' }));
+  if (loading && S.farError) box.appendChild(el('div', { class: 'err' }, [el('span', { text: '予定を読み込めませんでした：' + S.farError + ' ' }),
+    el('button', { class: 'btn sec', type: 'button', text: 'もう一度読み込む', onclick: function () { S.farError = ''; renderRecent(); } })]));
   // 見ていないページに変わる所があれば知らせる
-  var other = days.filter(function (d) { return shown.indexOf(d) < 0; })
+  var known = uniq(baseRows().map(function (x) { return x['日付']; })).filter(function (d) { return d >= S.all.today; }).sort();
+  var other = known.filter(function (d) { return shown.indexOf(d) < 0; })
     .filter(function (d) { return S.data.meals.some(function (m) { return isChanged(d, m); }); });
-  if (other.length) box.appendChild(el('div', { class: 'small', text: '◀ ▶ の先のページにも変わる所があります（' + other.map(md).join('・') + '）' }));
+  if (other.length) box.appendChild(el('div', { class: 'small', text: '◀ ▶ の先のページにも変わる所があります（' + other.slice(0, 5).map(md).join('・') + (other.length > 5 ? ' ほか' + (other.length - 5) + '日' : '') + '）' }));
   if (isPending()) box.appendChild(el('div', { class: 'small', text: 'AIの質問に答えると、AIの変更がこの表に色で入ります。' }));
   var sum = editsSummary();
   if (sum) box.appendChild(el('div', { class: 'small', text: '手で直した所（点線）：' + sum }));
@@ -1926,11 +1979,17 @@ function noteTag(row, before) {
 var PLAN_DAYS = 10;   // 確認画面の予定表に出す日数
 function scheduleTable(beforeRows, afterRows, changed, maxDays) {
   var rows = afterRows || beforeRows;
-  var days = S.data.days;
+  var days = S.kdata.days, more = 0;
   if (maxDays) {
     var n = maxDays;
     (changed || []).forEach(function (k) { var i = days.indexOf(k.split('#')[0]); if (i + 1 > n) n = i + 1; });
+    // 2週間より先に変わる日があれば、その日の行も足す（全部で14行まで。残りは日数で知らせる）
+    var last = days[days.length - 1];
+    var far = uniq((changed || []).map(function (k) { return k.split('#')[0]; })).filter(function (d) { return d > last; }).sort();
     days = days.slice(0, n);
+    var room = Math.max(0, 14 - days.length);
+    more = far.length - Math.min(room, far.length);
+    days = days.concat(far.slice(0, room));
   }
   var tbl = el('table', {});
   tbl.appendChild(el('tr', {}, [el('th', { text: '日付' })].concat(S.data.meals.map(function (m) { return el('th', { text: m }); }))));
@@ -1947,6 +2006,7 @@ function scheduleTable(beforeRows, afterRows, changed, maxDays) {
     });
     tbl.appendChild(tr);
   });
+  if (more) tbl.appendChild(el('tr', {}, [el('td', { class: 'd', colspan: String(S.data.meals.length + 1), text: 'この後も、' + md(far[far.length - 1]) + ' までに ' + more + ' 日分が変わります' })]));
   return tbl;
 }
 
