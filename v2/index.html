@@ -121,6 +121,16 @@
   .care-tabs button:hover { color: var(--ink); }
   .care-tabs button.on { background: var(--surface); color: var(--accent); border-color: var(--accent); font-weight: 900; box-shadow: inset 0 4px 0 var(--accent); }
   #care.list #planCard, #care.list #editCard { display: none; }
+  /* 文の頭に付ける絵（絵文字の代わり。アプリの絵と同じタッチのもの） */
+  .pic { display: inline-block; vertical-align: -.35em; margin-right: .4em; background: center / contain no-repeat; }
+  .pic.ask { width: 2em; height: 1.6em; background-image: url(img/bird2.png); }
+  .pic.word { width: 1.4em; height: 1.5em; background-image: url(img/clover.png); }
+  .pic.meal { width: 1.3em; height: 1.4em; margin-right: .2em; background-image: url(img/bowl.png); }
+  /* この変更で食事箋（利用者情報）が変わるか */
+  .choices button .effect { display: block; font-size: 13px; font-weight: 500; color: var(--muted); margin-top: 2px; }
+  .choices button .effect.chg { color: var(--accent); font-weight: 700; }
+  .setbox.keep { border: 1.5px dashed var(--line); background: transparent; }
+  .setbox .small { margin-top: 4px; }
   .wrong { border: 2px solid var(--warn); border-radius: 18px; background: var(--warn-bg); padding: 14px 16px; }
   .wrong h3 { margin: 0 0 6px; color: var(--warn); font-size: 18px; }
   .wrong .now { margin: 8px 0; }
@@ -1021,6 +1031,20 @@ function itemsChips(r, base, extra) {
   return box;
 }
 // 利用者の設定が変わる所（終わりの無い変更のとき）
+// 食事箋（利用者情報）が変わるかどうかの知らせ
+function slipBox(who, texts) {
+  if (!texts.length) return el('div', { class: 'setbox keep' }, [el('b', { text: who + 'の食事箋（利用者情報）は変わりません' }), el('div', { text: '予定表の色の付いた所だけが変わります。いつもの食事の内容は、そのままです。' })]);
+  var box = settingBox(who + 'の食事箋（利用者情報）が変わります', texts);
+  box.appendChild(el('div', { class: 'small', text: '厨房が確認すると書き換わります。' }));
+  return box;
+}
+// 選択肢のボタンに添える文。まだ決まらない答え（もう一度聞く・AIに考えてもらう）には付けない
+function slipEffect(c) {
+  if (c.followUp || c.next || !c.preview || c.check.errors.length) return null;
+  if (!c.operations.length) return el('span', { class: 'effect', text: '何も変わりません' });
+  var chg = c.preview.settings.length > 0;
+  return el('span', { class: 'effect' + (chg ? ' chg' : ''), text: chg ? '食事箋（利用者情報）も変わる' : '食事箋は変わらない（予定だけ）' });
+}
 function settingBox(title, texts) {
   if (!texts || !texts.length) return null;
   return el('div', { class: 'setbox' }, [el('b', { text: title })].concat(texts.map(function (t) { return el('div', { text: t }); })));
@@ -1450,7 +1474,7 @@ function renderWrongPerson(body, p) {
   ch.appendChild(el('button', { type: 'button', text: (hits.length ? 'ほかの方を' : '正しい方を') + '一覧から選ぶ', onclick: openUserList }));
   ch.appendChild(el('button', { type: 'button', text: u['氏名'] + '様のままでよい', onclick: function () { takeBackSaid(); rereadSure(); } }));
   body.appendChild(el('div', { class: 'wrong' }, [
-    el('h3', { text: '⚠ 対象の方が違うようです' }),
+    el('h3', { text: '⚠\uFE0E 対象の方が違うようです' }),
     el('div', { class: 'explain', text: p.wrongPerson.reason || p.explanation }),
     el('div', { class: 'now' }, ['今の対象：', el('b', { text: u['氏名'] + '様' }), '（まだ何も登録していません）']),
     ch,
@@ -1475,7 +1499,7 @@ function rfOf(u) {
 }
 function canRestrict(siteId) { return (scopes().restrict || []).indexOf(siteId) >= 0; }
 function rfChip(f) {
-  return el('span', { class: 'rf-chip' + (f['重症度'] === '重い' ? ' heavy' : ''), title: f['種類'] + '・' + f['重症度'] }, ['⚠ ' + f['名前'], el('small', { text: '（' + f['種類'] + (f['重症度'] === '重い' ? '・重い' : '') + '）' })]);
+  return el('span', { class: 'rf-chip' + (f['重症度'] === '重い' ? ' heavy' : ''), title: f['種類'] + '・' + f['重症度'] }, ['⚠\uFE0E ' + f['名前'], el('small', { text: '（' + f['種類'] + (f['重症度'] === '重い' ? '・重い' : '') + '）' })]);
 }
 function rfChips(u) {
   var list = rfOf(u);
@@ -1560,7 +1584,7 @@ function renderBdRf(rows) {
   var heavy = function (x) { return rfOf(x.u).some(function (f) { return f['重症度'] === '重い'; }) ? 0 : 1; };
   list.sort(function (a, b) { return heavy(a) - heavy(b) || a.u['読み'].localeCompare(b.u['読み'], 'ja'); });
   box.appendChild(el('div', { class: 'rf-list' }, [
-    el('h3', { text: '⚠ 禁止食がある方（' + list.length + ' 人）' }),
+    el('h3', { text: '⚠\uFE0E 禁止食がある方（' + list.length + ' 人）' }),
     el('ul', {}, list.map(function (x) {
       return el('li', {}, [el('b', { text: x.u['氏名'] + '様' }), '（' + siteName(x.u['拠点ID']) + '・' + x.u['フロア'] + '）：', rfChips(x.u)]);
     }))
@@ -1947,7 +1971,8 @@ function updateSend() {
   else if (!ops.length) why = '表のマスを押すか、AIに読み取ってもらうと送れます';
   if (!btn.classList.contains('busy')) btn.textContent = 'はい、' + u['氏名'] + '様の変更を厨房へ送る';
   btn.disabled = !!why || btn.classList.contains('busy');
-  hint.textContent = why;
+  // 送れるときは、食事箋（利用者情報）まで変わるのかを、押す前にもう一度見せる
+  hint.textContent = why || (aiOps().length && S.result.preview.settings.length ? '食事箋（利用者情報）も変わります' : '予定だけが変わります（食事箋は変わりません）');
   updateFlow();
 }
 
@@ -2163,7 +2188,9 @@ function callInterpret(extra, isCorrection) {
 }
 
 function opText(op) {
-  var range = md(op.startDate) + '（' + wd(op.startDate) + '）' + op.startMeal + (op.endDate ? ' 〜 ' + md(op.endDate) + '（' + wd(op.endDate) + '）' + op.endMeal : ' から（終わりは未定）');
+  // 終わりの無い中止・形態の変更は「ずっと」。まだ終わりを聞いている間（言われていない）は、決めつけずに「から」だけにする
+  var goesOn = (op.kind === '中止を登録' || op.kind === '形態や量を変える') && op.endBasis !== '言われていない';
+  var range = md(op.startDate) + '（' + wd(op.startDate) + '）' + op.startMeal + (op.endDate ? ' 〜 ' + md(op.endDate) + '（' + wd(op.endDate) + '）' + op.endMeal : ' から' + (goesOn ? 'ずっと' : ''));
   var meals = op.meals.length === 4 ? 'すべての食事' : op.meals.join('・') + 'だけ';
   var s = op.kind + '：' + range + '、' + meals;
   if (op.item === NOTE) s = NOTE + '：' + range + '、' + meals + (op.newValue === 'なし' ? '、指示を取りやめ' : '、「' + op.newValue + '」');
@@ -2195,8 +2222,8 @@ function renderPlan() {
     p.operations.forEach(function (op) { ul.appendChild(el('li', { text: opText(op) })); });
     body.appendChild(ul);
   }
-  var sets = !(p.question && p.question.text) && settingBox('利用者情報も変わります（厨房が確認した後）', (r.preview || {}).settings);
-  if (sets) body.appendChild(sets);
+  // この変更で、食事箋（利用者情報）まで変わるのか、その期間の予定だけなのかを、必ずどちらか出す（2026-12-22 ご指摘）
+  if (aiFinal() && p.operations.length && !r.check.errors.length) body.appendChild(slipBox(who, r.preview.settings));
   body.appendChild(el('p', { class: 'sub', text: 'そう読んだ理由：' + p.rationale }));
   if (r.answered) body.appendChild(el('div', { class: 'okbox', text: 'AIの質問「' + r.answered.question + '」に「' + r.answered.answer + '」と答えました。' }));
   r.check.errors.forEach(function (m) { body.appendChild(el('div', { class: 'err', text: m })); });
@@ -2204,19 +2231,19 @@ function renderPlan() {
 
   // 聞き返し
   if (p.question && p.question.text) {
-    var q = el('div', { class: 'question' }, [el('p', { text: '🤔 ' + p.question.text })]);
+    var q = el('div', { class: 'question' }, [el('p', {}, [el('span', { class: 'pic ask' }), p.question.text])]);
     var ch = el('div', { class: 'choices' });
     // 選択肢には、選んだときの変更案が最初から付いている。押したらAIを呼ばずにその案に切り替える。
     // 答えだけでは中身が決まらない選択肢（followUp）だけ、もう一度AIに考えてもらう
     p.question.choices.forEach(function (c) {
-      ch.appendChild(el('button', { text: c.label, onclick: function () {
+      ch.appendChild(el('button', { onclick: function () {
         if (c.followUp) callInterpret({ correction: c.label }, true);
         else applyChoice(c);
-      } }));
+      } }, [c.label, slipEffect(c)]));
     });
     // 選択肢の最後に「話して答える」。押すと上の文字の欄まで戻り、そのまま録音を始める
     // （画面のマイクが使えない端末では「書いて答える」にして、文字の欄にカーソルを置く）
-    ch.appendChild(el('button', { class: Rec ? 'speak talk' : 'speak', text: Rec ? '話して答える' : '✏ 書いて答える', onclick: function () {
+    ch.appendChild(el('button', { class: Rec ? 'speak talk' : 'speak', text: Rec ? '話して答える' : '書いて答える', onclick: function () {
       $('inputText').scrollIntoView({ behavior: 'smooth', block: 'center' });
       if (Rec && !$('micBtn').hidden) { if (!activeRec) $('micBtn').click(); }
       else $('inputText').focus({ preventScroll: true });
@@ -2229,7 +2256,7 @@ function renderPlan() {
   (p.unknownTerms || []).forEach(function (t) {
     var input = el('input', { type: 'text', placeholder: '例：膳は出さないが、食数には数える' });
     var box = el('div', { class: 'question' }, [
-      el('p', { text: '📖 「' + t.term + '」の意味を教えてください。' + (t.question ? '（' + t.question + '）' : '') }),
+      el('p', {}, [el('span', { class: 'pic word' }), '「' + t.term + '」の意味を教えてください。' + (t.question ? '（' + t.question + '）' : '')]),
       input,
       el('div', { class: 'row', style: 'margin-top:8px' }, [el('button', { class: 'btn', text: '意味を伝える', onclick: function () {
         var meaning = input.value.trim(); if (!meaning) return;
@@ -2268,8 +2295,8 @@ function cellText(row, before) {
 }
 // マスの中の「個別の指示」。before を渡すと、取りやめたときも知らせる
 function noteTag(row, before) {
-  if (row && row[NOTE] && row['食べる'] === 'はい') return el('span', { class: 'cell-note', text: '📝' + row[NOTE] });
-  if (row && !row[NOTE] && before && before[NOTE]) return el('span', { class: 'cell-note', text: '📝指示を取りやめ' });
+  if (row && row[NOTE] && row['食べる'] === 'はい') return el('span', { class: 'cell-note' }, [el('span', { class: 'pic meal' }), row[NOTE]]);
+  if (row && !row[NOTE] && before && before[NOTE]) return el('span', { class: 'cell-note' }, [el('span', { class: 'pic meal' }), '指示を取りやめ']);
   return null;
 }
 // maxDays を渡すと、今日からその日数だけ出す（変わる日がその先にあれば、そこまで伸ばす）
@@ -2389,7 +2416,7 @@ function drawDetail(r, box) {
   var ul = el('ul', {});
   st.preview.operations.forEach(function (op) { ul.appendChild(el('li', { text: opText(op) })); });
   box.appendChild(ul);
-  var sets = settingBox('確認すると、利用者情報も変わります', pv.settings);
+  var sets = settingBox('確認すると、食事箋（利用者情報）も変わります', pv.settings);
   if (sets) box.appendChild(sets);
   if (!pv.changed.length) box.appendChild(el('div', { class: 'note', text: '今の予定に当てても、変わる所はありません。' }));
   box.appendChild(el('div', { class: 'small', text: (u ? u['氏名'] + '様' : r['利用者ID']) + 'の予定（色の付いた所が、確認すると変わります）' }));
@@ -2506,7 +2533,7 @@ function renderBdNotes(rows) {
   var list = rows.filter(function (r) { return r[NOTE]; });
   if (!list.length) return;
   box.appendChild(el('div', { class: 'bd-notes' }, [
-    el('h3', { text: '📝 個別の指示がある方（' + list.length + ' 人）' }),
+    el('h3', {}, [el('span', { class: 'pic meal' }), '個別の指示がある方（' + list.length + ' 人）']),
     el('ul', {}, list.map(function (r) {
       var u = kUser(r), meal = r['食事'];
       var form = meal === 'おやつ' ? 'おやつの形態：' + r['おやつ'] : '主食：' + r['主食'] + '／主菜：' + r['主菜'] + '／副菜：' + r['副菜'];
