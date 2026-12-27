@@ -2020,6 +2020,7 @@ function updateMainLabels() {
 
 // 今の作業をすべて空にする（「入力を消す」・厨房へ送った後）
 function resetWork() {
+  cutVoice();
   clearTimeout(searchTimer);
   $('inputText').value = '';
   S.image = null; S.inputMethod = '文'; $('photoPrev').hidden = true;
@@ -2034,6 +2035,21 @@ function resetWork() {
 // 声（ブラウザ標準の音声認識）
 var Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
 var activeRec = null;
+var VOICE_QUIET_MS = 3000;    // 話した後、これだけ黙ったら止める
+var VOICE_NOTHING_MS = 8000;  // 始めてから何も聞こえなければ止める
+// 録音をその場で打ち切る。止めた後に遅れて届いた言葉は使わない（前の人の話が、次の人の欄に残るのを防ぐ。2026-12-27 ご指摘）
+function cutVoice() {
+  var rec = activeRec; if (!rec) return;
+  rec.onresult = null; rec.onerror = null; rec.onend = null;
+  rec.finish(); rec.stop();
+}
+// 録音中に、画面のほかの所を押したら止める（人を選ぶ・読み取る・送る・消す・ページを替える、のどれでも）
+document.addEventListener('click', function (e) {
+  if (!activeRec || activeRec.button.contains(e.target)) return;
+  cutVoice();
+  // 押した所の処理が済んでも人が決まっていなければ、話した名前から探す
+  setTimeout(function () { if (!activeRec && !$('picker').classList.contains('on')) searchFromText(false); }, 0);
+}, true);
 function setupMic(button, target, onStart) {
   if (!Rec) {
     button.hidden = true;
@@ -2044,16 +2060,24 @@ function setupMic(button, target, onStart) {
     var rec = new Rec(); rec.lang = 'ja-JP'; rec.interimResults = true; rec.continuous = true;
     var base = target.value ? target.value + ' ' : '';
     var finalText = '';
+    var quiet = null, heard = false;
+    function waitQuiet(ms) {
+      clearTimeout(quiet);
+      quiet = setTimeout(function () { if (activeRec !== rec) return; if (!heard) toast('聞こえませんでした。もう一度「話す」を押してください'); rec.stop(); }, ms);
+    }
+    rec.button = button;
+    rec.finish = function () { clearTimeout(quiet); activeRec = null; button.classList.remove('rec'); button.innerHTML = button.dataset.idle != null ? button.dataset.idle : '話す'; updateFlow(); };
     rec.onresult = function (ev) {
+      heard = true; waitQuiet(VOICE_QUIET_MS);
       var interim = '';
       for (var i = ev.resultIndex; i < ev.results.length; i++) {
         if (ev.results[i].isFinal) finalText += ev.results[i][0].transcript; else interim += ev.results[i][0].transcript;
       }
       target.value = base + finalText + interim;
     };
-    rec.onerror = function (ev) { toast('音声認識のエラー：' + ev.error); };
-    rec.onend = function () { activeRec = null; button.classList.remove('rec'); button.innerHTML = button.dataset.idle != null ? button.dataset.idle : '話す'; updateFlow(); if (target === $('inputText')) searchFromText(false); };
-    rec.start(); activeRec = rec;
+    rec.onerror = function (ev) { toast(ev.error === 'no-speech' ? '聞こえませんでした。もう一度「話す」を押してください' : '音声認識のエラー：' + ev.error); };
+    rec.onend = function () { rec.finish(); if (target === $('inputText')) searchFromText(false); };
+    rec.start(); activeRec = rec; waitQuiet(VOICE_NOTHING_MS);
     button.classList.add('rec'); button.textContent = '■ 止める'; updateFlow();
     if (onStart) onStart();
   });
