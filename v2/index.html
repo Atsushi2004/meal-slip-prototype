@@ -74,15 +74,20 @@
   .uc-tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; }
   .uc-tools input { flex: 1 1 220px; min-height: 44px; }
   /* 絞り込み：項目ごとに1行。左に項目名、右は1本の枠につなぎ、「この枠の中から1つ選ぶ」と分かるようにする */
-  .uc-filters { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 12px; align-items: center; margin-bottom: 8px; }
-  .uc-filter { display: contents; }
+  /* 横に並べ、画面の幅に入りきらない分だけ次の行へ送る */
+  .uc-filters { display: flex; flex-wrap: wrap; gap: 8px 22px; align-items: center; margin-bottom: 6px; }
+  .uc-filter { display: flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%; }
   .uc-filter[hidden] { display: none; }
   .uc-filter > .lab { font-size: 13px; font-weight: 700; color: var(--muted); white-space: nowrap; }
   .uc-seg { display: flex; flex-wrap: wrap; justify-self: start; gap: 2px; padding: 3px; border-radius: 22px; background: var(--mint); border: 1.5px solid var(--mint-line); }
   .uc-seg button { border: 1.5px solid transparent; border-radius: 999px; background: transparent; color: var(--ink); min-height: 36px; padding: 2px 14px; font-size: 14px; }
+  .uc-seg button:disabled { opacity: .35; cursor: default; }
+  #cardsKana button { padding: 2px 11px; }
+  .uc-top ruby { ruby-position: over; margin-right: .3em; }
+  .uc-top rt { font-size: 11px; font-weight: 500; color: var(--muted); letter-spacing: 0; }
   .uc-seg button:hover { border-color: var(--mint-line); }
   .uc-seg button.on { background: var(--surface); border-color: var(--accent); color: var(--accent); font-weight: 900; box-shadow: 0 1px 3px rgba(60,80,50,.2); }
-  @media (max-width: 520px) { .uc-filters { gap: 8px; } .uc-seg button { padding: 2px 9px; font-size: 13px; } }
+  @media (max-width: 520px) { .uc-filters { gap: 8px 14px; } .uc-seg button { padding: 2px 9px; font-size: 13px; } #cardsKana button { padding: 2px 8px; min-width: 34px; } }
   .uc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: 12px; margin-top: 10px; }
   .uc { display: flex; flex-direction: column; gap: 8px; text-align: left; border: 1.5px solid var(--line); border-radius: 20px; background: var(--surface); color: var(--ink); padding: 12px 14px; cursor: pointer; font: inherit; min-width: 0; }
   .uc:hover { border-color: var(--accent); box-shadow: 0 2px 8px rgba(120,110,70,.14); }
@@ -609,11 +614,12 @@
         <div id="cardsTools">
           <div class="uc-tools"><input type="text" id="cardsSearch" placeholder="名前・読みで探す" aria-label="名前・読みで探す" autocomplete="off"></div>
           <div class="uc-filters">
+            <div class="uc-filter"><span class="lab" id="cardsKanaLab">読み</span><div class="uc-seg" id="cardsKana" role="group" aria-labelledby="cardsKanaLab"></div></div>
             <div class="uc-filter"><span class="lab" id="cardsFloorsLab">フロア</span><div class="uc-seg" id="cardsFloors" role="group" aria-labelledby="cardsFloorsLab"></div></div>
             <div class="uc-filter"><span class="lab" id="cardsCatsLab">区分</span><div class="uc-seg" id="cardsCats" role="group" aria-labelledby="cardsCatsLab"></div></div>
             <div class="uc-filter"><span class="lab" id="cardsOnlyLab">状況</span><div class="uc-seg" id="cardsOnly" role="group" aria-labelledby="cardsOnlyLab"></div></div>
+            <label class="uc-toggle" id="cardsEndedBox"><input type="checkbox" role="switch" id="cardsEnded"><span>利用終了者を表示する</span></label>
           </div>
-          <label class="uc-toggle" id="cardsEndedBox"><input type="checkbox" role="switch" id="cardsEnded"><span>利用終了者を表示する</span></label>
           <div class="small" id="cardsCount"></div>
         </div>
         <div class="uc-grid" id="cardsList"></div>
@@ -1307,13 +1313,26 @@ function cardState(u) {
   if (mine.some(function (r) { return r['状態'] === '反映済み' && String(r['厨房が確認した日時']).slice(0, 10) === S.all.today; })) return { k: 'done', t: '厨房確認済み' };
   return { k: 'none', t: '変更なし' };
 }
+// 読みの最初の文字が何行か（が行は か行、ぱ行は は行 に入れる）
+var KANA_ROWS = [['あ', 'あいうえおぁぃぅぇぉ'], ['か', 'かきくけこ'], ['さ', 'さしすせそ'], ['た', 'たちつてとっ'], ['な', 'なにぬねの'], ['は', 'はひふへほ'], ['ま', 'まみむめも'], ['や', 'やゆよゃゅょ'], ['ら', 'らりるれろ'], ['わ', 'わゐゑをん']];
+function kanaRow(u) {
+  var ch = toHiragana(u['読み'].trim()).normalize('NFD').charAt(0);
+  var row = KANA_ROWS.find(function (r) { return r[1].indexOf(ch) >= 0; });
+  return row ? row[0] : '';
+}
+// 名前にふりがなを付ける。姓と名の区切りの数が合えば分けて付け、合わなければ全体に付ける
+function nameRuby(u) {
+  var n = u['氏名'].trim().split(/[\s　]+/), y = u['読み'].trim().split(/[\s　]+/);
+  if (n.length !== y.length) { n = [n.join(' ')]; y = [y.join(' ')]; }
+  return n.map(function (x, i) { return el('ruby', {}, [x, el('rt', { text: y[i] })]); });
+}
 function userCard(u, st) {
   var food = function (k) { var q = u[k + 'の量']; return el('span', {}, [el('small', { text: k }), el('b', { text: u[k] + (q && q !== '普通' ? '・' + q : '') })]); };
   var foot = st.why ? '理由：' + st.why : (comingOf(u).length ? 'これから変わる設定あり' : (u['とろみ'] && u['とろみ'] !== 'なし' ? 'とろみ：' + u['とろみ'] : ''));
   return el('button', { type: 'button', class: 'uc ' + st.k + (u['利用者ID'] === S.userId ? ' sel' : ''), 'data-user': u['利用者ID'], onclick: function () {
     chooseUser(u['利用者ID']);
   } }, [
-    el('span', { class: 'uc-top' }, [el('b', { text: u['氏名'] + ' 様' }), el('span', { class: 'uc-st ' + st.k, text: st.t })]),
+    el('span', { class: 'uc-top' }, [el('b', {}, nameRuby(u).concat(['様'])), el('span', { class: 'uc-st ' + st.k, text: st.t })]),
     el('span', { class: 'uc-meta' }, [el('span', { text: u['フロア'] + '・' + u['利用区分'] })].concat(rfOf(u).length ? rfOf(u).map(rfChip) : [el('span', { text: '禁止食なし' })])),
     el('span', { class: 'uc-food' }, [food('主食'), food('主菜')]),
     el('span', { class: 'uc-foot' }, [el('span', { text: foot }), el('span', { class: 'uc-go', text: u['利用者ID'] === S.userId ? '✓ 選択中' : (S.userId ? 'この方に替える' : '変更・休止') })])
@@ -1331,23 +1350,27 @@ function drawCards() {
   var hits = S.hits.map(userById).filter(Boolean);
   $('cardsHits').hidden = !hits.length && !S.noHit; $('cardsAll').hidden = !hits.length; $('cardsTools').hidden = !!hits.length;
   $('cardsHitsMsg').textContent = hits.length ? (hits.length > 1 ? 'どちらの方ですか？' : 'この方ですか？') : 'お名前が見つかりませんでした。選んでください';
-  if (!S.cards) S.cards = { floor: '', cat: defaultCat([S.siteId]), only: '', ended: false, max: CARDS_STEP };   // 利用終了の方は、初めは出さない
+  if (!S.cards) S.cards = { kana: '', floor: '', cat: defaultCat([S.siteId]), only: '', ended: false, max: CARDS_STEP };   // 利用終了の方は、初めは出さない
   var c = S.cards, users = S.data.users;
   $('cardsEnded').checked = c.ended;
   $('cardsEndedBox').hidden = !users.some(isEnded);   // 利用終了の方がいない拠点では出さない
   var chips = function (box, items, cur, set) {
     box.innerHTML = ''; box.parentNode.hidden = items.length < 2;   // 選ぶものが1つなら、項目名ごと出さない
-    items.forEach(function (x) { box.appendChild(el('button', { type: 'button', class: x[0] === cur ? 'on' : '', 'aria-pressed': String(x[0] === cur), text: x[1], onclick: function () { set(x[0]); c.max = CARDS_STEP; renderCards(); } })); });
+    items.forEach(function (x) { var b = el('button', { type: 'button', class: x[0] === cur ? 'on' : '', 'aria-pressed': String(x[0] === cur), text: x[1], onclick: function () { set(x[0]); c.max = CARDS_STEP; renderCards(); } }); b.disabled = !!x[2] && x[0] !== cur; box.appendChild(b); });
   };
   var state = {}; users.forEach(function (u) { state[u['利用者ID']] = cardState(u); });
   var floors = uniq(users.map(function (u) { return u['フロア']; })).sort(), cats = siteCats(S.siteId).map(function (x) { return x.name; });
   if (c.cat && cats.indexOf(c.cat) < 0) c.cat = '';
+  // 当てはまる方がいない行は押せないようにする
+  var has = uniq(users.filter(function (u) { return c.ended || !isEnded(u); }).map(kanaRow));
+  chips($('cardsKana'), [['', 'すべて']].concat(KANA_ROWS.map(function (r) { return [r[0], r[0], has.indexOf(r[0]) < 0]; })), c.kana, function (v) { c.kana = v; });
   chips($('cardsFloors'), floors.length > 1 ? [['', 'すべて']].concat(floors.map(function (f) { return [f, f]; })) : [], c.floor, function (v) { c.floor = v; });
   chips($('cardsCats'), cats.length > 1 ? [['', 'すべて']].concat(cats.map(function (f) { return [f, f]; })) : [], c.cat, function (v) { c.cat = v; });
   var waits = users.filter(function (u) { return state[u['利用者ID']].k === 'wait'; }).length;
   chips($('cardsOnly'), [['', 'すべて'], ['rf', '禁止食あり'], ['wait', '確認待ち（' + waits + '）']], c.only, function (v) { c.only = v; });
   var q = $('cardsSearch').value.replace(/[\s　]+/g, ''), qh = toHiragana(q);
   var match = users.filter(function (u) {
+    if (c.kana && kanaRow(u) !== c.kana) return false;
     if (c.floor && u['フロア'] !== c.floor) return false;
     if (c.cat && u['利用区分'] !== c.cat) return false;
     if (c.only === 'rf' && !rfOf(u).length) return false;
