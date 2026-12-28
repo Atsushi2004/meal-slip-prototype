@@ -145,6 +145,15 @@
   .ask .choices { justify-content: center; gap: 14px; }
   .ask .choices button { font-size: 20px; min-width: 180px; min-height: 70px; padding: 8px 26px; }
   .ask input { max-width: 560px; font-size: 18px; }
+  /* 「詳細を見る」：AIの説明。ふだんは閉じておく */
+  .ask-more { text-align: center; margin: 0 0 18px; }
+  .ask-more > summary { display: inline-flex; align-items: center; min-height: 48px; padding: 0 22px; border: 1px solid var(--line); border-radius: 999px; font-size: 16px; font-weight: 700; list-style: none; }
+  .ask-more > summary::-webkit-details-marker { display: none; }
+  .ask-more > summary::before { content: '詳細を見る'; }
+  .ask-more[open] > summary::before { content: '詳細を閉じる'; }
+  .ask-more dl { text-align: left; max-width: 760px; margin: 14px auto 0; font-size: 17px; line-height: 1.7; }
+  .ask-more dt { font-size: 14px; font-weight: 700; color: var(--muted); }
+  .ask-more dd { margin: 0 0 12px; overflow-wrap: anywhere; }
   /* 予定表の上：何がどう変わるか・送るボタン */
   .plan-head { display: flex; align-items: center; gap: 10px 20px; margin-bottom: 8px; }
   #planSum { flex: 1; min-width: 0; }
@@ -2170,6 +2179,18 @@ function renderAsk() {
       } })])
     ]));
   });
+  // AIの説明は「詳細を見る」を押したときだけ出す（2026-12-28 ご指示）。質問が変わるたびに閉じた状態に戻る
+  var dl = el('dl', {});
+  var add = function (title, texts) {
+    texts = texts.filter(Boolean); if (!texts.length) return;
+    dl.appendChild(el('dt', { text: title }));
+    texts.forEach(function (t) { dl.appendChild(el('dd', { text: t })); });
+  };
+  add('読み取った内容', [p.explanation]);
+  add('変更の内容', p.operations.map(opText));
+  add('そう読んだ理由', [p.rationale]);
+  add('分からなかった言葉', (p.unknownTerms || []).map(function (t) { return t.question ? '「' + t.term + '」：' + t.question : ''; }));
+  if (dl.children.length) body.appendChild(el('details', { class: 'ask-more' }, [el('summary', {}), dl]));
 }
 
 // 予定表（日×食事）。after があれば変わった所に「前→後」を出す
